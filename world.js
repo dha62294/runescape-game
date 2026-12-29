@@ -1,7 +1,7 @@
 /* Realtime shared world client. The game remains playable when no world server is configured. */
 window.EmberWorld = (() => {
   const peers=new Map();
-  let socket=null,selfId=null,position=()=>({x:9,y:13}),getWeapon=()=>'training',notify=()=>{},onWorld=()=>{},onNode=()=>{},onEnemy=()=>{},onAction=()=>{},onChat=()=>{},onBark=()=>{},onReject=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false,clockOffset=0;
+  let socket=null,selfId=null,position=()=>({x:9,y:13}),getWeapon=()=>'training',notify=()=>{},onWorld=()=>{},onNode=()=>{},onEnemy=()=>{},onCast=()=>{},onAction=()=>{},onChat=()=>{},onBark=()=>{},onReject=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false,clockOffset=0;
   const nameKey='embervale.playerName',urlKey='embervale.worldUrl';
   function playerName(){return localStorage.getItem(nameKey) || 'Traveler'}
   function serverUrl(raw){
@@ -30,6 +30,7 @@ window.EmberWorld = (() => {
       if(m.type==='leave'){peers.delete(m.id);changed('Online')}
       if(m.type==='node')onNode(m);
       if(m.type==='enemy')onEnemy(m);
+      if(m.type==='cast')onCast(m);
       if(m.type==='action')onAction(m);
       if(m.type==='chat')onChat(m);
       if(m.type==='bark')onBark(m);
@@ -40,13 +41,14 @@ window.EmberWorld = (() => {
     return true;
   }
   function send(value){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value))}
-  function init(options){position=options.position;getWeapon=options.getWeapon||getWeapon;notify=options.onStatus;onWorld=options.onWorld||onWorld;onNode=options.onNode||onNode;onEnemy=options.onEnemy||onEnemy;onAction=options.onAction||onAction;onChat=options.onChat||onChat;onBark=options.onBark||onBark;onReject=options.onReject||onReject;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
+  function init(options){position=options.position;getWeapon=options.getWeapon||getWeapon;notify=options.onStatus;onWorld=options.onWorld||onWorld;onNode=options.onNode||onNode;onEnemy=options.onEnemy||onEnemy;onCast=options.onCast||onCast;onAction=options.onAction||onAction;onChat=options.onChat||onChat;onBark=options.onBark||onBark;onReject=options.onReject||onReject;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
   function disconnect(){shouldReconnect=false;clearTimeout(retryTimer);localStorage.removeItem(urlKey);if(socket){socket.onclose=null;socket.close();socket=null}selfId=null;peers.clear();endpoint='';changed('Solo')}
   return {
     init,connect,disconnect,
     move:(x,y)=>send({type:'move',x,y}),
     gather:id=>send({type:'gather',id}),
     attack:(id,damage)=>send({type:'attack',id,damage}),
+    cast:(spell,target,level)=>send({type:'cast',spell,target,level}),
     action:(kind,label)=>send({type:'action',kind,label}),
     weapon:id=>send({type:'weapon',weapon:id}),
     chat:text=>send({type:'chat',text}),

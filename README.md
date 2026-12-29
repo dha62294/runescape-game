@@ -1,12 +1,12 @@
 # Embervale
 
-An original, small fantasy adventure inspired by classic browser RPGs. Explore, gather logs, ore, and fish, fight slimes, earn coins, complete quests, and grow four skills. Progress saves locally in your browser.
+An original, small fantasy adventure inspired by classic browser RPGs. Explore, gather logs, ore, and fish, fight slimes, cave bats, goblins, and skeletons, cast spells, earn coins, complete quests, and grow five skills. Progress saves locally in your browser.
 
 ## Play locally
 
 Open `index.html` in a browser, or serve this directory with `python3 -m http.server 8000` and visit `http://localhost:8000`.
 
-On your first visit, enter your adventurer's name before setting out. Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, slime, or trader to interact. Click the village shih tzus — white Louie, light black China, and black Ripley — to hear them bark. Press H to drink a health potion. The trader sells bronze and iron swords; equip owned swords from the Bag panel to increase combat damage. Fishing spots are in Stillwater Pond.
+On your first visit, enter your adventurer's name before setting out. Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, monster, or trader to interact. Slimes, cave bats, goblins, and skeletons roam the wilds and each has its own health, damage, respawn time, and coin reward. Open the **Magic** tab to cast Fire Bolt, Frost Bolt, or Mend: spells use recharging mana, keys **1**/**2**/**3** cast them, and **Arm** (or **Q**) lets you click a monster to cast from range. Click the village shih tzus — white Louie, light black China, and black Ripley — to hear them bark. Press H to drink a health potion. The trader sells bronze and iron swords; equip owned swords from the Bag panel to increase combat damage. Fishing spots are in Stillwater Pond.
 
 ## Deploy on GitHub Pages
 
@@ -16,7 +16,7 @@ There are no build dependencies or credentials. The Google Font is optional; the
 
 ## Shared world on Render
 
-`server.js` hosts the game and syncs the shared world over WebSockets. Open the **Render deployment URL** to play with other people on the same server. The world panel (🌐) shows connection status and player count. The server owns the state of trees, ore, fishing spots, and slimes, so cutting a tree, mining ore, catching a fish, or defeating a slime is reflected for everyone on that server. Weapon swings, tool swings, healing, reward effects, and shih tzu barks are relayed too, so you can see and hear other players act as well as move and wield their equipped sword. The chat box sends messages to everyone on the server and shows a speech bubble over the speaker. Inventory, skills, quests, and health remain local to each browser.
+`server.js` hosts the game and syncs the shared world over WebSockets. Open the **Render deployment URL** to play with other people on the same server. The world panel (🌐) shows connection status and player count. The server owns the state of trees, ore, fishing spots, and all monsters (slimes, bats, goblins, skeletons), so cutting a tree, mining ore, catching a fish, striking a creature, or defeating it is reflected for everyone on that server. Spell casts and their damage are server-authoritative too, so Fire Bolt, Frost Bolt, and Mend appear for everyone. Weapon swings, tool swings, healing, reward effects, and shih tzu barks are relayed as well, so you can see and hear other players act as well as move and wield their equipped sword. The chat box sends messages to everyone on the server and shows a speech bubble over the speaker. Inventory, skills, quests, mana, and health remain local to each browser.
 
 To deploy:
 

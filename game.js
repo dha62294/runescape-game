@@ -3,23 +3,28 @@
 const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d');
 const $=s=>document.querySelector(s);
 const W=38,H=28,T=48;
+const {ENEMY_TYPES,SPELLS,SPELL_KEYS,MAX_MANA}=EmberWorldState;
 const itemInfo={wood:['🪵','Oak log'],ore:['🪨','Iron ore'],fish:['🐟','Fresh fish'],potion:['🧪','Health potion']};
-const skillNames={woodcutting:'Woodcutting',mining:'Mining',fishing:'Fishing',combat:'Combat'};
+const skillNames={woodcutting:'Woodcutting',mining:'Mining',fishing:'Fishing',combat:'Combat',magic:'Magic'};
+const skillIcons={woodcutting:'🪓',mining:'⛏️',fishing:'🎣',combat:'⚔️',magic:'✨'};
 const weaponInfo={training:{name:'Training sword',icon:'🗡️',bonus:0,price:0},bronze:{name:'Bronze sword',icon:'⚔️',bonus:5,price:45},iron:{name:'Iron sword',icon:'⚔️',bonus:10,price:95}};
-const quests=[{id:'wood',icon:'🪵',title:'The Lumberjack',desc:'Gather 5 oak logs from the grove.',need:5,reward:30},{id:'ore',icon:'⛏️',title:'Stone & Steel',desc:'Mine 4 iron ore from the eastern ridge.',need:4,reward:40},{id:'slime',icon:'⚔️',title:'A Slime Situation',desc:'Defeat 3 slimes in the wilds.',need:3,reward:55}];
-const initial=()=>({x:9,y:13,hp:100,coins:20,inv:{wood:0,ore:0,fish:0,potion:2},xp:{woodcutting:0,mining:0,fishing:0,combat:0},progress:{wood:0,ore:0,slime:0},claimed:[],kills:0,nodes:{},weapons:['training'],weapon:'training'});
-let state=initial();try{const s=JSON.parse(localStorage.getItem('embervale.save'));if(s&&s.inv&&s.xp)state={...initial(),...s,weapons:Array.isArray(s.weapons)?s.weapons:['training'],weapon:weaponInfo[s.weapon]?s.weapon:'training'}}catch{}
-let tab='inventory',target=null,path=[],actionTick=0,toastTimer=0,hover=null,hoverDog=null,keys=new Set(),last=0;
+const quests=[{id:'wood',icon:'🪵',title:'The Lumberjack',desc:'Gather 5 oak logs from the grove.',need:5,reward:30},{id:'ore',icon:'⛏️',title:'Stone & Steel',desc:'Mine 4 iron ore from the eastern ridge.',need:4,reward:40},{id:'slime',icon:'⚔️',title:'A Slime Situation',desc:'Defeat 3 slimes in the wilds.',need:3,reward:55},{id:'goblin',icon:'👹',title:'Goblin Trouble',desc:'Defeat 3 goblins in the wildlands.',need:3,reward:65},{id:'magic',icon:'✨',title:'Arcane Awakening',desc:'Cast 6 spells with your magic.',need:6,reward:50}];
+const initial=()=>({x:9,y:13,hp:100,mp:MAX_MANA,coins:20,inv:{wood:0,ore:0,fish:0,potion:2},xp:{woodcutting:0,mining:0,fishing:0,combat:0,magic:0},progress:{wood:0,ore:0,slime:0,goblin:0,magic:0},claimed:[],kills:0,nodes:{},weapons:['training'],weapon:'training',spell:'firebolt',armed:false});
+let state=initial();try{const s=JSON.parse(localStorage.getItem('embervale.save'));if(s&&s.inv&&s.xp)state={...initial(),...s,xp:{...initial().xp,...s.xp},progress:{...initial().progress,...s.progress},weapons:Array.isArray(s.weapons)?s.weapons:['training'],weapon:weaponInfo[s.weapon]?s.weapon:'training',spell:SPELLS[s.spell]?s.spell:'firebolt',mp:Math.max(0,Math.min(MAX_MANA,Number(s.mp??MAX_MANA)||0))}}catch{}
+let tab='inventory',target=null,path=[],actionTick=0,lastCastAt=0,toastTimer=0,hover=null,hoverDog=null,keys=new Set(),last=0,lastMana=Date.now(),lastSave=Date.now();
 const visual={x:state.x,y:state.y};
 const effects=[];const peerActions=new Map();const speechBubbles=new Map();let activeAction=null,previousFrame=Date.now();
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
-function burst(kind,x,y,label='',showAction=true){effects.push({kind,x,y,label,at:Date.now(),life:kind==='combat'?660:900});if(effects.length>45)effects.shift();if(showAction&&['tree','rock','fish','combat'].includes(kind))activeAction={kind,at:Date.now()}}
+const isTouch=()=>Boolean(window.matchMedia?.('(pointer: coarse)').matches||(window.innerWidth||0)<=560);
+function burst(kind,x,y,label='',showAction=true){effects.push({kind,x,y,label,at:Date.now(),life:kind==='combat'?660:900});if(effects.length>45)effects.shift();if(showAction&&['tree','rock','fish','combat','magic'].includes(kind))activeAction={kind,at:Date.now()}}
 const objects=[];const enemies=[];
 const rand=(x,y)=>{let v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v)};
 const road=(x,y)=>Math.abs(y-13)<=1||Math.abs(x-9)<=1&&y>=8&&y<=20;
 const pond=(x,y)=>((x-5)**2/15+(y-21)**2/9)<1;
 const mountain=(x,y)=>x>27&&y<12&&rand(x,y)>.19;
 const blocked=(x,y)=>x<1||y<1||x>=W-1||y>=H-1||pond(x,y)||objects.some(o=>o.x===x&&o.y===y&&o.type!=='fish');
+const isObject=o=>'cool' in o;
+const isEnemy=e=>'deadUntil' in e;
 // Shared landmarks and resource clusters come from world-state.js so client and server agree.
 const seedWorld=EmberWorldState.createWorld();
 for(const n of seedWorld.nodes.values())objects.push({type:n.type,x:n.x,y:n.y,id:n.id,cool:state.nodes?.[n.id]||0});
@@ -28,10 +33,23 @@ objects.push({type:'trader',x:10,y:11,id:'trader:10:11',cool:0});
 const dogs=EmberWorldState.DOGS.map(d=>({...d}));
 const findDog=id=>dogs.find(d=>d.id===id);
 let audioCtx=null;
-function barkSound(coat){
+function zipperSound(){
+  const dur=.36,rate=audioCtx.sampleRate,buf=audioCtx.createBuffer(1,Math.floor(rate*dur),rate),data=buf.getChannelData(0);
+  for(let i=0;i<data.length;i++){
+    const t=i/rate,p=t/dur,teeth=Math.sin(2*Math.PI*(95+p*70)*t)>0?1:.15;
+    data[i]=(Math.random()*2-1)*teeth*Math.sin(Math.PI*p);
+  }
+  const src=audioCtx.createBufferSource(),filter=audioCtx.createBiquadFilter(),gain=audioCtx.createGain();
+  src.buffer=buf;filter.type='bandpass';filter.Q.value=1.2;
+  filter.frequency.setValueAtTime(1400,audioCtx.currentTime);
+  filter.frequency.exponentialRampToValueAtTime(3400,audioCtx.currentTime+dur);
+  gain.gain.value=.16;src.connect(filter).connect(gain).connect(audioCtx.destination);src.start();
+}
+function barkSound(coat,dogId){
   try{
     audioCtx||=new (window.AudioContext||window.webkitAudioContext)();
     if(audioCtx.state==='suspended')audioCtx.resume();
+    if(dogId==='louie'){zipperSound();return}
     const base=coat==='white'?320:coat==='lightBlack'?245:195;
     for(let i=0;i<2;i++){
       const t=audioCtx.currentTime+i*.18,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
@@ -44,10 +62,12 @@ function barkSound(coat){
 function showBark(dog,text,self){
   speechBubbles.set('dog:'+dog.id,{name:dog.name,text,at:Date.now()});
   effects.push({kind:'bark',x:dog.x,y:dog.y,label:'',at:Date.now(),life:700});
-  barkSound(dog.coat);
-  if(self)toast(`${dog.name} barks: ${text}`);
+  barkSound(dog.coat,dog.id);
+  // On touch screens the speech bubble is the dialog; a toast would cover it.
+  if(self&&!isTouch())toast(`${dog.name} barks: ${text}`);
 }
 function barkDog(dog){
+  hoverDog=null;hover=null;
   if(online())EmberWorld.bark(dog.id);
   else{const list=EmberWorldState.DOG_BARKS[dog.id]||['Woof!'];showBark(dog,list[Math.floor(Math.random()*list.length)],true)}
 }
@@ -71,24 +91,61 @@ function toast(s){const e=$('#toast');e.textContent=s;e.classList.add('show');cl
 function save(){localStorage.setItem('embervale.save',JSON.stringify(state))}
 function level(xp){return 1+Math.floor(Math.sqrt(xp/45))}
 function exp(skill,n){const before=level(state.xp[skill]);state.xp[skill]+=n;if(level(state.xp[skill])>before)toast(`${skillNames[skill]} reached level ${level(state.xp[skill])}!`)}
-function updateUI(){let lvl=level(Object.values(state.xp).reduce((a,b)=>a+b,0));$('#level').textContent=lvl;$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%';$('#day').textContent=`Day ${1+Math.floor((Date.now()-started)/180000)}`;$('#location').textContent=state.x>27&&state.y<13?'Iron Ridge':state.y>17&&state.x<11?'Stillwater Pond':state.x<15?'Oakmeadow':'The Wildlands';renderPanel();save()}
+function updateUI(){let lvl=level(Object.values(state.xp).reduce((a,b)=>a+b,0));$('#level').textContent=lvl;$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%';$('#mana-text').textContent=`${Math.floor(state.mp)} / ${MAX_MANA}`;$('#mana-bar').style.width=(state.mp/MAX_MANA*100)+'%';$('#day').textContent=`Day ${1+Math.floor((Date.now()-started)/180000)}`;$('#location').textContent=state.x>27&&state.y<13?'Iron Ridge':state.y>17&&state.x<11?'Stillwater Pond':state.x<15?'Oakmeadow':'The Wildlands';renderPanel();save()}
 const started=Date.now();
 function renderPanel(){const p=$('#panel-content');if(tab==='inventory'){const slots=Object.entries(itemInfo).map(([id,[icon,name]])=>`<div class="slot ${state.inv[id]?'':'empty'}" title="${name}"><span class="slot-icon">${icon}</span><span class="slot-name">${name}</span>${state.inv[id]?`<span class="slot-count">${state.inv[id]}</span>`:''}</div>`).join('')+Array.from({length:8},()=>'<div class="slot empty"></div>').join('');p.innerHTML=`<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Equipped: ${weaponInfo[state.weapon].name} · +${weaponInfo[state.weapon].bonus} damage</p>${state.weapons.map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon===id?'disabled':''}>${state.weapon===id?'Equipped':'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`}
 else if(tab==='quests'){p.innerHTML=`<div class="eyebrow">FOLLOW THE TRAIL</div><h2>Quests</h2><p class="subtext">Small deeds make a great adventurer.</p>`+quests.map(q=>{let n=Math.min(q.need,state.progress[q.id]||0),done=state.claimed.includes(q.id);return `<div class="quest"><div class="quest-head"><span class="quest-icon">${q.icon}</span><strong>${q.title}</strong></div><p>${q.desc}</p><div class="quest-progress"><div style="width:${n/q.need*100}%"></div></div><div class="quest-foot"><span>${done?'Completed':`${n} / ${q.need} · ◈ ${q.reward}`}</span><button data-claim="${q.id}" ${n<q.need||done?'disabled':''}>${done?'Done':'Claim'}</button></div></div>`}).join('')}
-else{p.innerHTML=`<div class="eyebrow">LEARN BY DOING</div><h2>Skills</h2><p class="subtext">Each action makes you a little stronger.</p>`+Object.entries(skillNames).map(([id,name])=>{const xp=state.xp[id],l=level(xp),next=45*l*l,prev=45*(l-1)*(l-1);return `<div class="skill"><div class="skill-top"><span>${({woodcutting:'🪓',mining:'⛏️',fishing:'🎣',combat:'⚔️'})[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0,(xp-prev)/(next-prev)*100)}%"></div></div></div>`}).join('')+`<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Fight slimes to train combat.</p>`}}
+else if(tab==='magic'){p.innerHTML=`<div class="eyebrow">ARCANE ARTS</div><h2>Magic</h2><p class="subtext">Mana recharges over time. Cast a spell now, or arm one and click a monster to strike from range.</p><div class="health-label mana-label"><span>✦ MANA</span><b>${Math.floor(state.mp)} / ${MAX_MANA}</b></div><div class="bar mana-bar"><div style="width:${state.mp/MAX_MANA*100}%"></div></div><div class="divider"></div>`+SPELL_KEYS.map((id,i)=>{const s=SPELLS[id],armed=state.armed&&state.spell===id;return `<div class="spell ${state.spell===id?'selected':''}"><div class="spell-top"><span>${s.icon} ${s.name}</span><b>${s.mana} mana</b></div><p>${s.damage?`Deals ${s.damage}+ damage · range ${s.range} tiles`:`Restores ${s.heal} health`}</p><div class="spell-actions"><button data-arm="${id}" class="${armed?'active':''}">${armed?'Armed':'Arm'}</button><button data-cast="${id}">Cast · ${i+1}</button></div></div>`}).join('')+`<div class="divider"></div><button class="primary spell-melee" data-melee="1">${state.armed?'Switch to sword & tools':'Sword & tool mode active'}</button>`}
+else{p.innerHTML=`<div class="eyebrow">LEARN BY DOING</div><h2>Skills</h2><p class="subtext">Each action makes you a little stronger.</p>`+Object.entries(skillNames).map(([id,name])=>{const xp=state.xp[id],l=level(xp),next=45*l*l,prev=45*(l-1)*(l-1);return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0,(xp-prev)/(next-prev)*100)}%"></div></div></div>`}).join('')+`<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Fight slimes, bats, goblins, and skeletons — or cast spells to train magic.</p>`}}
 function gatherReward(o,cool){const cfg={tree:['wood','woodcutting',8,'Chopped an oak log.'],rock:['ore','mining',10,'Mined iron ore.'],fish:['fish','fishing',7,'Caught a fresh fish.']}[o.type];if(!cfg)return;state.inv[cfg[0]]++;exp(cfg[1],cfg[2]);if(state.progress[cfg[0]]!==undefined)state.progress[cfg[0]]++;o.cool=cool;state.nodes[o.id]=cool;burst(o.type,o.x,o.y,'+1 '+itemInfo[cfg[0]][1]);toast(cfg[3]);target=null;updateUI()}
 function interact(o,now){if(o.type==='trader'){tab='inventory';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));openShop();target=null;return}const t=gameNow();if(o.cool>t){toast(`${o.type==='tree'?'This tree':'This ore'} regrows in ${Math.ceil((o.cool-t)/1000)}s.`);target=null;return}if(online()){target=null;EmberWorld.gather(o.id);return}gatherReward(o,t+EmberWorldState.REGROW[o.type])}
 function openShop(){renderPanel();const p=$('#panel-content');p.innerHTML=`<div class="eyebrow">OAKMEADOW VILLAGE</div><h2>The trader</h2><p class="subtext">A fair price for a brave explorer. Click the trader again to return here.</p>`+Object.entries(itemInfo).filter(([id])=>id!=='potion').map(([id,[icon,name]])=>`<div class="shop"><span>${icon} ${name}<small>Owned: ${state.inv[id]}</small></span><button data-sell="${id}">Sell · ◈ ${id==='ore'?12:id==='fish'?9:7}</button></div>`).join('')+`<div class="shop"><span>🧪 Health potion<small>Restores 40 health · Owned: ${state.inv.potion}</small></span><button data-buy="potion">Buy · ◈ 25</button></div>${['bronze','iron'].map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} damage</small></span><button data-buyweapon="${id}" ${state.weapons.includes(id)?'disabled':''}>${state.weapons.includes(id)?'Owned':`Buy · ◈ ${weaponInfo[id].price}`}</button></div>`).join('')}<div class="shop"><span>♥ Drink potion<small>Use one from your bag</small></span><button data-use="potion">Drink</button></div><div class="divider"></div><button class="primary" data-close-shop="1">Back to bag</button>`}
-function combatResult(e,damage,killed){burst('combat',e.x,e.y,'−'+damage);exp('combat',12);if(killed){state.kills++;state.progress.slime++;state.coins+=6;toast('Slime defeated! +6 coins');target=null}else{state.hp=Math.max(0,state.hp-7);toast(`You strike the slime! −7 health`);if(state.hp===0){state.hp=100;state.x=9;state.y=13;visual.x=9;visual.y=13;path=[];target=null;state.coins=Math.max(0,state.coins-10);toast('You fainted and woke up in Oakmeadow.')}}updateUI()}
-function attack(e,now){const t=gameNow();if(e.deadUntil>t)return;if(now-actionTick<750)return;actionTick=now;const damage=14+level(state.xp.combat)*2+weaponInfo[state.weapon].bonus;if(online()){EmberWorld.attack(e.id,damage);return}e.hp=Math.max(0,e.hp-damage);const killed=e.hp<=0;if(killed)e.deadUntil=t+EmberWorldState.SLIME_RESPAWN;e.hitAt=t;combatResult(e,damage,killed)}
-function clickWorld(ev){const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;const dog=dogs.find(d=>d.x===tile.x&&d.y===tile.y);if(dog){barkDog(dog);return}const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());target=obj||enemy||null;path=route(state,tile,target?1:0);if(target&&!path.length&&distance(state,target)<=1)doTarget(Date.now());else if(!path.length)toast('That way is blocked.')}
-function doTarget(now){if(!target)return;if('type'in target)interact(target,now);else attack(target,now)}
+function combatResult(e,damage,killed,spellId){const cfg=ENEMY_TYPES[e.type]||ENEMY_TYPES.slime;
+  burst(spellId?'magic':'combat',e.x,e.y,'−'+damage,!spellId);
+  if(spellId){exp('magic',8);state.progress.magic=(state.progress.magic||0)+1}
+  else exp('combat',cfg.xp);
+  if(killed){state.kills++;state.progress[e.type]=(state.progress[e.type]||0)+1;state.coins+=cfg.coins;toast(`${cfg.name} defeated! +${cfg.coins} coins`);target=null}
+  else{state.hp=Math.max(0,state.hp-cfg.hit);toast(`You strike the ${cfg.name.toLowerCase()}! −${cfg.hit} health`);if(state.hp===0){state.hp=100;state.x=9;state.y=13;visual.x=9;visual.y=13;path=[];target=null;state.coins=Math.max(0,state.coins-10);toast('You fainted and woke up in Oakmeadow.')}}
+  updateUI();
+}
+function attack(e,now){const t=gameNow();if(e.deadUntil>t)return;if(now-actionTick<750)return;actionTick=now;const damage=14+level(state.xp.combat)*2+weaponInfo[state.weapon].bonus;if(online()){EmberWorld.attack(e.id,damage);return}e.hp=Math.max(0,e.hp-damage);const killed=e.hp<=0;if(killed)e.deadUntil=t+(ENEMY_TYPES[e.type]||ENEMY_TYPES.slime).respawn;e.hitAt=t;combatResult(e,damage,killed)}
+const nearestEnemy=range=>{const t=gameNow();let best=null,bd=Infinity;for(const e of enemies){if(e.deadUntil>t)continue;const d=distance(state,e);if(d<=range&&d<bd){bd=d;best=e}}return best};
+function showCast(m,self){const spell=SPELLS[m.spell];if(!spell)return;effects.push({kind:'cast',spell:m.spell,color:spell.color,x:m.x,y:m.y,tx:m.tx??m.x,ty:m.ty??m.y,at:Date.now(),life:560,label:''});if(self)activeAction={kind:'magic',spell:m.spell,at:Date.now()}}
+function castSpell(id,chosen=null){
+  const spell=SPELLS[id],now=Date.now(),t=gameNow();
+  if(!spell||now-lastCastAt<250)return;
+  if(state.mp<spell.mana){toast(`Need ${spell.mana} mana for ${spell.name}.`);return}
+  let e=spell.heal?null:(chosen&&chosen.deadUntil<=t?chosen:nearestEnemy(spell.range));
+  if(!spell.heal&&(!e||distance(state,e)>spell.range)){toast(`${spell.name} reaches ${spell.range} tiles — move closer or aim at a creature.`);return}
+  lastCastAt=now;state.mp=Math.max(0,state.mp-spell.mana);
+  activeAction={kind:'magic',spell:id,at:now};
+  const lvl=level(state.xp.magic);
+  if(online()){EmberWorld.cast(id,e?e.id:null,lvl);updateUI();return}
+  showCast({spell:id,x:state.x,y:state.y,tx:e?e.x:state.x,ty:e?e.y:state.y},true);
+  if(spell.heal){state.hp=Math.min(100,state.hp+spell.heal);exp('magic',8);state.progress.magic=(state.progress.magic||0)+1;toast(`${spell.name} restored ${spell.heal} health.`);updateUI()}
+  else{const dmg=spell.damage+(lvl-1)*2;e.hp=Math.max(0,e.hp-dmg);const killed=e.hp<=0;if(killed)e.deadUntil=t+(ENEMY_TYPES[e.type]||ENEMY_TYPES.slime).respawn;e.hitAt=t;combatResult(e,dmg,killed,id)}
+}
+function spellReach(t){return t&&isEnemy(t)&&state.armed?(SPELLS[state.spell].range||5):1}
+function clickWorld(ev){
+  hover=null;hoverDog=null;
+  const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;
+  const dog=dogs.find(d=>d.x===tile.x&&d.y===tile.y);if(dog){barkDog(dog);return}
+  const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());
+  target=obj||enemy||null;
+  const reach=spellReach(target);
+  path=route(state,tile,target?reach:0);
+  if(target&&!path.length&&distance(state,target)<=reach)doTarget(Date.now());
+  else if(!path.length)toast('That way is blocked.')
+}
+function doTarget(now){if(!target)return;if(isObject(target))interact(target,now);else if(state.armed)castSpell(state.spell,target);else attack(target,now)}
 canvas.addEventListener('click',clickWorld);
-canvas.addEventListener('mousemove',ev=>{const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());hoverDog=dogs.find(d=>d.x===tile.x&&d.y===tile.y)||null;hover=hoverDog?null:objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});canvas.addEventListener('mouseleave',()=>{hover=null;hoverDog=null});
-window.addEventListener('keydown',e=>{if(e.target?.tagName==='INPUT'||$('#name-dialog').open)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){e.preventDefault();keys.add(k);path=[];target=null}else if(k==='h'){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');updateUI()}}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-document.querySelectorAll('[data-move]').forEach(b=>{const k={up:'w',left:'a',down:'s',right:'d'}[b.dataset.move];b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);path=[];target=null;b.setPointerCapture(e.pointerId)});b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointercancel',()=>keys.delete(k))});
+canvas.addEventListener('pointermove',ev=>{if(ev.pointerType&&ev.pointerType!=='mouse'){hover=null;hoverDog=null;return}const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());hoverDog=dogs.find(d=>d.x===tile.x&&d.y===tile.y)||null;hover=hoverDog?null:objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});
+canvas.addEventListener('pointerleave',()=>{hover=null;hoverDog=null});
+window.addEventListener('keydown',e=>{if(e.target?.tagName==='INPUT'||$('#name-dialog').open)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){e.preventDefault();keys.add(k);path=[];target=null}else if(['1','2','3'].includes(k)){const id=SPELL_KEYS[Number(k)-1];castSpell(id,nearestEnemy(SPELLS[id].range||6))}else if(k==='q'){state.armed=!state.armed;toast(state.armed?`${SPELLS[state.spell].name} armed.`:'Sword & tool mode.');renderPanel();save()}else if(k==='h'){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');updateUI()}}});
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+document.querySelectorAll('[data-move]').forEach(b=>{const k={up:'w',left:'a',down:'s',right:'d'}[b.dataset.move];b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);path=[];target=null;hover=null;hoverDog=null;b.setPointerCapture(e.pointerId)});b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointercancel',()=>keys.delete(k))});
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));renderPanel()}));
-$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;worldAction('reward',`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.sell){const id=b.dataset.sell;if(state.inv[id]){state.inv[id]--;state.coins+=id==='ore'?12:id==='fish'?9:7;toast('Sold '+itemInfo[id][1]+'.');openShop();save()}else toast('You have none to sell.')}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;EmberWorld.weapon(id);toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.buyweapon){const id=b.dataset.buyweapon,w=weaponInfo[id];if(w&&!state.weapons.includes(id)){if(state.coins>=w.price){state.coins-=w.price;state.weapons.push(id);state.weapon=id;EmberWorld.weapon(id);toast(`Bought and equipped ${w.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.buy){if(state.coins>=25){state.coins-=25;state.inv.potion++;worldAction('reward','Potion!');toast('Bought a health potion.');openShop();save()}else toast('Not enough coins.')}else if(b.dataset.use){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');openShop();save()}else toast(state.hp===100?'Already at full health.':'No potions left.')}else if(b.dataset.closeShop)renderPanel();$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
+$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;worldAction('reward',`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.arm){state.spell=b.dataset.arm;state.armed=true;toast(`${SPELLS[state.spell].name} armed — click a monster to cast.`);renderPanel();save()}else if(b.dataset.cast){const id=b.dataset.cast;castSpell(id,nearestEnemy(SPELLS[id].range||6))}else if(b.dataset.melee){state.armed=false;toast('Sword & tool mode.');renderPanel();save()}else if(b.dataset.sell){const id=b.dataset.sell;if(state.inv[id]){state.inv[id]--;state.coins+=id==='ore'?12:id==='fish'?9:7;toast('Sold '+itemInfo[id][1]+'.');openShop();save()}else toast('You have none to sell.')}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;EmberWorld.weapon(id);toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.buyweapon){const id=b.dataset.buyweapon,w=weaponInfo[id];if(w&&!state.weapons.includes(id)){if(state.coins>=w.price){state.coins-=w.price;state.weapons.push(id);state.weapon=id;EmberWorld.weapon(id);toast(`Bought and equipped ${w.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.buy){if(state.coins>=25){state.coins-=25;state.inv.potion++;worldAction('reward','Potion!');toast('Bought a health potion.');openShop();save()}else toast('Not enough coins.')}else if(b.dataset.use){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');openShop();save()}else toast(state.hp===100?'Already at full health.':'No potions left.')}else if(b.dataset.closeShop)renderPanel();$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
 $('#reset-button').addEventListener('click',()=>{if(confirm('Start a new adventure? This erases your saved progress.')){state=initial();visual.x=state.x;visual.y=state.y;effects.length=0;localStorage.removeItem('embervale.save');updateUI();toast('A new adventure begins.')}});
 const help=$('#help'),nameDialog=$('#name-dialog');
 $('#help-button').onclick=()=>help.showModal();$('#close-help').onclick=()=>help.close();$('#start-button').onclick=()=>help.close();
@@ -136,7 +193,11 @@ function render(now){
   for(const e of enemies){
     if(e.deadUntil>worldNow)continue;
     const x=e.x*T-cam.x,y=e.y*T-cam.y;
-    if(x>-T&&x<cw&&y>-T&&y<ch)EmberArt.slime(ctx,x,y,e,now);
+    if(x>-T&&x<cw&&y>-T&&y<ch){
+      EmberArt.monster(ctx,x,y,e,now);
+      ctx.fillStyle='#e9d9b0';ctx.font='bold 9px DM Sans, sans-serif';ctx.textAlign='center';
+      ctx.fillText((ENEMY_TYPES[e.type]||ENEMY_TYPES.slime).name,x+24,y+50);ctx.textAlign='start';
+    }
   }
   for(const peer of EmberWorld.list()){
     peer.visualX+=(peer.x-peer.visualX)*.2;peer.visualY+=(peer.y-peer.visualY)*.2;
@@ -150,23 +211,24 @@ function render(now){
   }
   EmberArt.person(ctx,visual.x*T-cam.x,visual.y*T-cam.y,false,now,{moving:Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.03,action:activeAction,weapon:state.weapon});
   drawEffects(now,cam);
-  drawSpeech(now,cam);
-  if(hoverDog){
+  // Hover hints are mouse-only and yield to active speech bubbles.
+  if(hoverDog&&!isTouch()&&!speechBubbles.has('dog:'+hoverDog.id)){
     const x=hoverDog.x*T-cam.x,y=hoverDog.y*T-cam.y,label=`Pet ${hoverDog.name}`;
     ctx.strokeStyle='#f1d88d';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,T-4,T-4);
     ctx.font='bold 12px DM Sans, sans-serif';const width=ctx.measureText(label).width+16;
     ctx.fillStyle='#14221eec';ctx.fillRect(x+24-width/2,y-23,width,20);
     ctx.fillStyle='#f6e6b7';ctx.fillText(label,x+32-width/2,y-9);
   }
-  if(hover){
+  if(hover&&!isTouch()){
     const x=hover.x*T-cam.x,y=hover.y*T-cam.y;
     ctx.strokeStyle='#f1d88d';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,T-4,T-4);
-    const label=hover.type?((hover.type==='rock'||hover.type==='tree')&&hover.cool>worldNow?`${hover.type==='tree'?'Tree':'Ore'} regrows in ${Math.ceil((hover.cool-worldNow)/1000)}s`:{tree:'Chop oak',rock:'Mine iron',fish:'Fish',trader:'Trade'}[hover.type]):'Fight slime';
+    const label=isObject(hover)?((hover.type==='rock'||hover.type==='tree')&&hover.cool>worldNow?`${hover.type==='tree'?'Tree':'Ore'} regrows in ${Math.ceil((hover.cool-worldNow)/1000)}s`:{tree:'Chop oak',rock:'Mine iron',fish:'Fish',trader:'Trade'}[hover.type]):(state.armed?`Cast ${SPELLS[state.spell].name}`:`Fight ${(ENEMY_TYPES[hover.type]||ENEMY_TYPES.slime).name}`);
     ctx.font='bold 12px DM Sans, sans-serif';const width=ctx.measureText(label).width+16;
     ctx.fillStyle='#14221eec';ctx.fillRect(x+24-width/2,y-23,width,20);
     ctx.fillStyle='#f6e6b7';ctx.fillText(label,x+32-width/2,y-9);
   }
   if(target){const pulse=reducedMotion.matches?0:Math.sin(now/170)*2;ctx.strokeStyle='#efcf79';ctx.lineWidth=2;ctx.beginPath();ctx.arc(target.x*T-cam.x+24,target.y*T-cam.y+24,21+pulse,0,7);ctx.stroke()}
+  drawSpeech(now,cam);
 }
 function drawEffects(now,cam){
   for(let i=effects.length-1;i>=0;i--){
@@ -176,11 +238,26 @@ function drawEffects(now,cam){
     ctx.save();ctx.globalAlpha=1-p;
     if(e.kind==='combat'){
       ctx.strokeStyle='#fff3c2';ctx.lineWidth=4*(1-p)+1;ctx.beginPath();ctx.arc(x,y,6+p*25,-1.2,.7);ctx.stroke();
+    }else if(e.kind==='cast'){
+      const fx=x,fy=y-2,tx=e.tx*T+24-cam.x,ty=e.ty*T+22-cam.y;
+      if(e.spell==='mend'){
+        ctx.strokeStyle=e.color;ctx.lineWidth=2.5*(1-p)+.5;
+        ctx.beginPath();ctx.arc(fx,fy,8+p*22,0,Math.PI*2);ctx.stroke();
+        for(let j=0;j<6;j++){const a=j*Math.PI/3;ctx.fillStyle=e.color;ctx.beginPath();ctx.arc(fx+Math.cos(a)*(10+p*16),fy+Math.sin(a)*(10+p*16)-p*8,2*(1-p)+.5,0,7);ctx.fill()}
+      }else{
+        const t=Math.min(1,p*1.15),tail=Math.max(0,(p-.2)*1.15);
+        const px=fx+(tx-fx)*t,py=fy+(ty-fy)*t-Math.sin(p*Math.PI)*14;
+        ctx.strokeStyle=e.color;ctx.globalAlpha=(1-p)*.6;ctx.lineWidth=2.5;
+        ctx.beginPath();ctx.moveTo(fx+(tx-fx)*tail,fy+(ty-fy)*tail-Math.sin(p*Math.PI)*14);ctx.lineTo(px,py);ctx.stroke();
+        ctx.globalAlpha=1-p;ctx.fillStyle=e.color;ctx.beginPath();ctx.arc(px,py,6*(1-p)+2,0,7);ctx.fill();
+        ctx.fillStyle='#fff6d9';ctx.beginPath();ctx.arc(px,py,2.5*(1-p)+.8,0,7);ctx.fill();
+        if(p>.72){ctx.strokeStyle=e.color;ctx.lineWidth=2;ctx.beginPath();ctx.arc(tx,ty,(p-.72)*80,0,7);ctx.stroke()}
+      }
     }else if(e.kind==='fish'){
       ctx.strokeStyle='#c4f3e6';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+9,4+p*25,2+p*9,0,0,Math.PI*2);ctx.stroke();
     }else if(e.kind==='bark'){
       ctx.strokeStyle='#ffe1a2';ctx.lineWidth=2.5*(1-p)+.5;
-      for(let j=-1;j<=1;j++){const a=-Math.PI/2+j*.55;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*(12+p*12),y-8+Math.sin(a)*(12+p*12));ctx.lineTo(x+Math.cos(a)*(19+p*17),y-8+Math.sin(a)*(19+p*17));ctx.stroke()}
+      for(let j=-1;j<=1;j++){const a=-Math.PI/2+j*.55;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*(10+p*9),y-6+Math.sin(a)*(10+p*9));ctx.lineTo(x+Math.cos(a)*(16+p*11),y-6+Math.sin(a)*(16+p*11));ctx.stroke()}
     }else{
       const colors=e.kind==='tree'?['#b8d27e','#ddc38a','#78a663']:e.kind==='heal'?['#9ce7c0','#d8f7db','#6fc29e']:e.kind==='reward'?['#f6df8b','#fff1b9','#d5a95d']:['#e0c584','#b6cfca','#8bada9'];
       for(let j=0;j<8;j++){
@@ -188,7 +265,7 @@ function drawEffects(now,cam){
         ctx.fillStyle=colors[j%colors.length];ctx.beginPath();ctx.arc(x+Math.cos(angle)*dist,y+Math.sin(angle)*dist-p*12,2.5*(1-p)+.5,0,7);ctx.fill();
       }
     }
-    if(e.label){ctx.fillStyle=e.kind==='combat'?'#ffe1a2':'#fff3c6';ctx.font='bold 12px DM Sans, sans-serif';ctx.textAlign='center';ctx.fillText(e.label,x,y-27-p*19);ctx.textAlign='start'}
+    if(e.label){ctx.fillStyle=e.kind==='combat'||e.kind==='cast'?'#ffe1a2':'#fff3c6';ctx.font='bold 12px DM Sans, sans-serif';ctx.textAlign='center';ctx.fillText(e.label,x,y-27-p*19);ctx.textAlign='start'}
     ctx.restore();
   }
 }
@@ -203,7 +280,7 @@ function drawSpeech(now,cam){
       if(id!=='self'&&!peer){speechBubbles.delete(id);continue}
       gx=peer?peer.visualX:visual.x;gy=peer?peer.visualY:visual.y;
     }
-    const px=gx*T-cam.x+24,py=gy*T-cam.y-(isDog?10:34);
+    const px=gx*T-cam.x+24,py=gy*T-(isDog?36:34);
     if(px<-180||px>cw+180||py<-50||py>ch+50)continue;
     const text=b.text.length>30?b.text.slice(0,29)+'…':b.text;
     ctx.font='12px DM Sans, sans-serif';const width=Math.max(80,Math.min(220,ctx.measureText(text).width+18)),height=38;
@@ -228,15 +305,16 @@ $('#chat-form').addEventListener('submit',e=>{
   if(online())EmberWorld.chat(text);
   else addChat('You',text,'self');
 });
-function frame(){const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&distance(state,target)<=1&&!('type' in target)){doTarget(now)}}if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}render(now);requestAnimationFrame(frame)}
+function frame(){const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&isEnemy(target)&&distance(state,target)<=spellReach(target)){doTarget(now)}}if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}if(now-lastMana>1100){lastMana=now;if(state.mp<MAX_MANA){state.mp=Math.min(MAX_MANA,state.mp+1);if(tab==='magic')renderPanel()}}if(now-lastSave>4000){lastSave=now;save()}render(now);requestAnimationFrame(frame)}
 const worldDialog=$('#world-dialog');
 $('#world-button').addEventListener('click',()=>{$('#player-name').value=EmberWorld.name;$('#world-url').value=localStorage.getItem('embervale.worldUrl')||(!location.hostname.endsWith('github.io')?location.origin:'');$('#world-message').textContent=EmberWorld.status;worldDialog.showModal()});
 $('#close-world').addEventListener('click',()=>worldDialog.close());
 $('#connect-world').addEventListener('click',()=>{EmberWorld.name=$('#player-name').value;EmberWorld.connect($('#world-url').value.trim());$('#world-message').textContent=EmberWorld.status});
 $('#disconnect-world').addEventListener('click',()=>{EmberWorld.disconnect();$('#world-message').textContent='Playing solo.'});
-function applyWorldSnapshot(m){const active=m.nodes||{};for(const o of objects){if(o.type==='trader')continue;if(active[o.id]){o.cool=active[o.id];state.nodes[o.id]=active[o.id]}else{o.cool=0;delete state.nodes[o.id]}}for(const se of m.enemies||[]){const e=findEnemy(se.id);if(e){e.hp=se.hp;e.deadUntil=se.deadUntil||0;e.hitAt=0}}}
+function applyWorldSnapshot(m){const active=m.nodes||{};for(const o of objects){if(o.type==='trader')continue;if(active[o.id]){o.cool=active[o.id];state.nodes[o.id]=active[o.id]}else{o.cool=0;delete state.nodes[o.id]}}for(const se of m.enemies||[]){const e=findEnemy(se.id);if(e){e.type=se.type||e.type;e.hp=se.hp;e.deadUntil=se.deadUntil||0;e.hitAt=0}}}
 function applyNodeUpdate(m){const o=findObject(m.id);if(!o)return;if(m.by===EmberWorld.selfId){gatherReward(o,m.cool)}else{o.cool=m.cool;state.nodes[m.id]=m.cool;burst(o.type,o.x,o.y,'',false);peerActions.set(m.by,{kind:o.type,at:Date.now()})}}
-function applyEnemyUpdate(m){const e=findEnemy(m.id);if(!e)return;e.hp=m.hp;e.deadUntil=m.deadUntil||0;if(m.by){e.hitAt=m.t;if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed));else{burst('combat',e.x,e.y,'',false);peerActions.set(m.by,{kind:'combat',at:Date.now()})}}}
+function applyEnemyUpdate(m){const e=findEnemy(m.id);if(!e)return;e.hp=m.hp;e.deadUntil=m.deadUntil||0;if(m.spell){if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed),m.spell);else burst('magic',e.x,e.y,'−'+m.damage,false);return}if(m.by){e.hitAt=m.t;if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed));else{burst('combat',e.x,e.y,'',false);peerActions.set(m.by,{kind:'combat',at:Date.now()})}}}
+function applyCast(m){const self=m.by===EmberWorld.selfId;showCast(m,self);if(!self)peerActions.set(m.by,{kind:'magic',spell:m.spell,at:Date.now()});if(self&&m.spell==='mend'){const spell=SPELLS.mend;state.hp=Math.min(100,state.hp+spell.heal);exp('magic',8);state.progress.magic=(state.progress.magic||0)+1;toast(`${spell.name} restored ${spell.heal} health.`);updateUI()}}
 function applyAction(m){const self=m.by===EmberWorld.selfId;if(m.kind==='heal')burst('heal',m.x,m.y,m.label||'+40 HP',self);else if(m.kind==='reward')burst('reward',m.x,m.y,m.label||'',self);if(!self&&EmberWorldState.ACTIONS.includes(m.kind))peerActions.set(m.by,{kind:m.kind,at:Date.now()})}
 EmberWorld.init({
   position:()=>({x:state.x,y:state.y}),
@@ -245,6 +323,7 @@ EmberWorld.init({
   onWorld:applyWorldSnapshot,
   onNode:applyNodeUpdate,
   onEnemy:applyEnemyUpdate,
+  onCast:applyCast,
   onAction:applyAction,
   onChat:m=>addChat(m.name,m.text,m.by===EmberWorld.selfId?'self':m.by),
   onBark:m=>{const d=findDog(m.dog);if(d)showBark(d,m.text,m.by===EmberWorld.selfId)},

@@ -4,7 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { REGROW, SLIME_RESPAWN, SLIME_MAX_HP, WEAPONS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
+const { REGROW, ENEMY_TYPES, SPELLS, WEAPONS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
 
 const port = Number(process.env.PORT || 3001);
 const files = new Map([
@@ -40,7 +40,7 @@ function worldSnapshot() {
   const now = Date.now();
   return {
     nodes: Object.fromEntries([...world.nodes.values()].filter(n => n.cool > now).map(n => [n.id, n.cool])),
-    enemies: world.enemies.map(({id,hp,deadUntil}) => ({id,hp,deadUntil})),
+    enemies: world.enemies.map(({id,type,hp,deadUntil}) => ({id,type,hp,deadUntil})),
     t: now
   };
 }
@@ -50,7 +50,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 wss.on('connection', ws => {
   const id = randomUUID();
-  const p = {id, name:'Traveler', x:9, y:13, weapon:'training', ws, lastMove:0, lastGather:0, lastAttack:0, lastAction:0, lastChat:0, lastBark:0};
+  const p = {id, name:'Traveler', x:9, y:13, weapon:'training', ws, lastMove:0, lastGather:0, lastAttack:0, lastCast:0, lastAction:0, lastChat:0, lastBark:0};
   players.set(id,p);
   send(ws,{type:'welcome', id, players:[...players.values()].map(publicPlayer), ...worldSnapshot()});
   broadcast({type:'join', player:publicPlayer(p)}, ws);
@@ -109,18 +109,41 @@ wss.on('connection', ws => {
       broadcast({type:'node', id:node.id, cool:node.cool, by:id, t:now});
     }
     if (m.type === 'attack') {
-      const e = world.enemies.find(e => e.id === Number(m.id));
+      const e = world.enemies.find(e => e.id === String(m.id || ''));
       if (!e) return;
       const now = Date.now();
       if (now-p.lastAttack<700) return;
-      if (!inRange(p,e)) { send(ws,{type:'reject', message:'Move closer to fight that slime.'}); return; }
-      if (e.deadUntil > now) { send(ws,{type:'reject', message:'That slime is already defeated.'}); return; }
+      if (!inRange(p,e)) { send(ws,{type:'reject', message:`Move closer to fight that ${ENEMY_TYPES[e.type].name.toLowerCase()}.`}); return; }
+      if (e.deadUntil > now) { send(ws,{type:'reject', message:`That ${ENEMY_TYPES[e.type].name.toLowerCase()} is already defeated.`}); return; }
       const damage = Math.max(1, Math.min(60, Math.round(Number(m.damage) || 14)));
       p.lastAttack = now;
       e.hp = Math.max(0, e.hp - damage);
       const killed = e.hp === 0;
-      if (killed) e.deadUntil = now + SLIME_RESPAWN;
+      if (killed) e.deadUntil = now + ENEMY_TYPES[e.type].respawn;
       broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, t:now});
+    }
+    if (m.type === 'cast') {
+      const spellKey = String(m.spell || '');
+      const spell = SPELLS[spellKey];
+      if (!spell) return;
+      const now = Date.now();
+      if (now-p.lastCast<spell.cooldown) return;
+      let e = null;
+      if (!spell.heal) {
+        e = world.enemies.find(en => en.id === String(m.target || ''));
+        if (!e || e.deadUntil > now) return;
+        if (Math.abs(p.x-e.x)+Math.abs(p.y-e.y) > spell.range) { send(ws,{type:'reject', message:`Move closer to cast ${spell.name}.`}); return; }
+      }
+      p.lastCast = now;
+      broadcast({type:'cast', by:id, spell:spellKey, x:p.x, y:p.y, tx:e?e.x:p.x, ty:e?e.y:p.y, t:now});
+      if (e) {
+        const lvl = Math.min(20, Math.max(1, Math.round(Number(m.level) || 1)));
+        const damage = spell.damage + (lvl-1)*2;
+        e.hp = Math.max(0, e.hp - damage);
+        const killed = e.hp === 0;
+        if (killed) e.deadUntil = now + ENEMY_TYPES[e.type].respawn;
+        broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, spell:spellKey, t:now});
+      }
     }
   });
   ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true});
@@ -131,7 +154,7 @@ setInterval(()=>{
   const now = Date.now();
   for (const e of world.enemies) {
     if (e.deadUntil && e.deadUntil <= now) {
-      e.hp = SLIME_MAX_HP;
+      e.hp = ENEMY_TYPES[e.type].hp;
       e.deadUntil = 0;
       broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:0, t:now});
     }
