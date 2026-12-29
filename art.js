@@ -402,7 +402,7 @@ const EmberArt = (() => {
       c.fillStyle='#211815';c.fillRect(lx-3.9+st*.3+side*.5,ly+15.6,8,1);
       if(isPlate)ellipse(c,lx+side*.5+st*.3,ly+14.2,1.6,.8,'#e8f1f3aa');
     };
-    drawLeg(18.5,step,-1);drawLeg(29.5,-step,1);
+    drawLeg(x+18.5,step,-1);drawLeg(x+29.5,-step,1);
 
     // Straight broad torso, tapered at the waist.
     c.fillStyle=look.shade;
