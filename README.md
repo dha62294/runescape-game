@@ -16,7 +16,7 @@ There are no build dependencies or credentials. The Google Font is optional; the
 
 ## Shared world on Render
 
-`server.js` hosts the game and broadcasts player names and positions over WebSockets. Open the **Render deployment URL** to play with other people on the same server. The world panel (🌐) shows connection status and player count. The server handles presence only: inventory, quests, gathering, and combat remain local to each browser.
+`server.js` hosts the game and syncs the shared world over WebSockets. Open the **Render deployment URL** to play with other people on the same server. The world panel (🌐) shows connection status and player count. The server owns the state of trees, ore, fishing spots, and slimes, so cutting a tree, mining ore, catching a fish, or defeating a slime is reflected for everyone on that server. Inventory, skills, quests, and health remain local to each browser.
 
 To deploy:
 

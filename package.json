@@ -2,7 +2,7 @@
   "name": "embervale-world",
   "version": "1.0.0",
   "private": true,
-  "description": "Realtime player presence for Embervale",
+  "description": "Realtime shared world server for Embervale",
   "scripts": {
     "start": "node server.js"
   },

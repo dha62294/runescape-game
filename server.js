@@ -4,6 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
+const { REGROW, SLIME_RESPAWN, SLIME_MAX_HP, createWorld } = require('./world-state.js');
 
 const port = Number(process.env.PORT || 3001);
 const files = new Map([
@@ -12,7 +13,8 @@ const files = new Map([
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
   ['/art.js', ['art.js', 'text/javascript; charset=utf-8']],
   ['/game.js', ['game.js', 'text/javascript; charset=utf-8']],
-  ['/world.js', ['world.js', 'text/javascript; charset=utf-8']]
+  ['/world.js', ['world.js', 'text/javascript; charset=utf-8']],
+  ['/world-state.js', ['world-state.js', 'text/javascript; charset=utf-8']]
 ]);
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -29,18 +31,28 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WebSocketServer({noServer:true, maxPayload:1024});
 const players = new Map();
+const world = createWorld();
 function send(ws, value) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); }
 function broadcast(value, except) { for (const p of players.values()) if (p.ws !== except) send(p.ws, value); }
 function publicPlayer(p) { return {id:p.id, name:p.name, x:p.x, y:p.y}; }
+function inRange(p, target) { return Math.abs(p.x-target.x)+Math.abs(p.y-target.y) <= 3; }
+function worldSnapshot() {
+  const now = Date.now();
+  return {
+    nodes: Object.fromEntries([...world.nodes.values()].filter(n => n.cool > now).map(n => [n.id, n.cool])),
+    enemies: world.enemies.map(({id,hp,deadUntil}) => ({id,hp,deadUntil})),
+    t: now
+  };
+}
 server.on('upgrade', (req, socket, head) => {
   if (new URL(req.url, 'http://localhost').pathname !== '/world') { socket.destroy(); return; }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
 });
 wss.on('connection', ws => {
   const id = randomUUID();
-  const p = {id, name:'Traveler', x:9, y:13, ws, lastMove:0};
+  const p = {id, name:'Traveler', x:9, y:13, ws, lastMove:0, lastGather:0, lastAttack:0};
   players.set(id,p);
-  send(ws,{type:'welcome', id, players:[...players.values()].map(publicPlayer)});
+  send(ws,{type:'welcome', id, players:[...players.values()].map(publicPlayer), ...worldSnapshot()});
   broadcast({type:'join', player:publicPlayer(p)}, ws);
   ws.on('message', data => {
     let m; try { m=JSON.parse(data.toString()); } catch { return; }
@@ -54,10 +66,45 @@ wss.on('connection', ws => {
       p.lastMove=now;p.x=Math.round(x*100)/100;p.y=Math.round(y*100)/100;
       broadcast({type:'move', player:publicPlayer(p)}, ws);
     }
+    if (m.type === 'gather') {
+      const node = world.nodes.get(String(m.id || ''));
+      if (!node) return;
+      const now = Date.now();
+      if (now-p.lastGather<120) return;
+      if (!inRange(p,node)) { send(ws,{type:'reject', message:'Move closer to reach that resource.'}); return; }
+      if (node.cool > now) { send(ws,{type:'reject', message:`${node.type==='tree'?'This tree':'This ore'} regrows in ${Math.ceil((node.cool-now)/1000)}s.`}); return; }
+      p.lastGather = now;
+      node.cool = now + REGROW[node.type];
+      broadcast({type:'node', id:node.id, cool:node.cool, by:id, t:now});
+    }
+    if (m.type === 'attack') {
+      const e = world.enemies.find(e => e.id === Number(m.id));
+      if (!e) return;
+      const now = Date.now();
+      if (now-p.lastAttack<700) return;
+      if (!inRange(p,e)) { send(ws,{type:'reject', message:'Move closer to fight that slime.'}); return; }
+      if (e.deadUntil > now) { send(ws,{type:'reject', message:'That slime is already defeated.'}); return; }
+      const damage = Math.max(1, Math.min(60, Math.round(Number(m.damage) || 14)));
+      p.lastAttack = now;
+      e.hp = Math.max(0, e.hp - damage);
+      const killed = e.hp === 0;
+      if (killed) e.deadUntil = now + SLIME_RESPAWN;
+      broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, t:now});
+    }
   });
   ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true});
   ws.on('close', () => { players.delete(id);broadcast({type:'leave',id}); });
   ws.on('error', () => {});
 });
+setInterval(()=>{
+  const now = Date.now();
+  for (const e of world.enemies) {
+    if (e.deadUntil && e.deadUntil <= now) {
+      e.hp = SLIME_MAX_HP;
+      e.deadUntil = 0;
+      broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:0, t:now});
+    }
+  }
+},500).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue}ws.isAlive=false;ws.ping()}},30000).unref();
 server.listen(port,'0.0.0.0',()=>console.log(`Embervale world listening on ${port}`));

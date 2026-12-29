@@ -1,7 +1,7 @@
-/* Realtime presence client. The game remains playable when no world server is configured. */
+/* Realtime shared world client. The game remains playable when no world server is configured. */
 window.EmberWorld = (() => {
   const peers=new Map();
-  let socket=null,selfId=null,position=()=>({x:9,y:13}),notify=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false;
+  let socket=null,selfId=null,position=()=>({x:9,y:13}),notify=()=>{},onWorld=()=>{},onNode=()=>{},onEnemy=()=>{},onReject=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false,clockOffset=0;
   const nameKey='embervale.playerName',urlKey='embervale.worldUrl';
   function playerName(){let name=localStorage.getItem(nameKey);if(!name){name='Traveler '+Math.floor(100+Math.random()*900);localStorage.setItem(nameKey,name)}return name}
   function serverUrl(raw){
@@ -24,16 +24,33 @@ window.EmberWorld = (() => {
     const ws=new WebSocket(url);socket=ws;
     ws.onopen=()=>{retryDelay=2000;ws.send(JSON.stringify({type:'hello',name:playerName()}));ws.send(JSON.stringify({type:'move',...position()}));changed('Online')};
     ws.onmessage=event=>{let m;try{m=JSON.parse(event.data)}catch{return}
-      if(m.type==='welcome'){selfId=m.id;peers.clear();for(const p of m.players||[])if(p.id!==selfId)peers.set(p.id,{...p,visualX:p.x,visualY:p.y});changed('Online')}
+      if(Number.isFinite(m.t))clockOffset=m.t-Date.now();
+      if(m.type==='welcome'){selfId=m.id;peers.clear();for(const p of m.players||[])if(p.id!==selfId)peers.set(p.id,{...p,visualX:p.x,visualY:p.y});onWorld(m);changed('Online')}
       if((m.type==='join'||m.type==='move')&&m.player?.id!==selfId){const old=peers.get(m.player.id);peers.set(m.player.id,{...m.player,visualX:old?.visualX??m.player.x,visualY:old?.visualY??m.player.y});changed('Online')}
       if(m.type==='leave'){peers.delete(m.id);changed('Online')}
+      if(m.type==='node')onNode(m);
+      if(m.type==='enemy')onEnemy(m);
+      if(m.type==='reject')onReject(m);
     };
-    ws.onclose=()=>{if(socket===ws){socket=null;peers.clear();changed('Reconnecting');if(shouldReconnect){retryTimer=setTimeout(()=>connect(raw,false),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}};
+    ws.onclose=()=>{if(socket===ws){socket=null;selfId=null;peers.clear();changed('Reconnecting');if(shouldReconnect){retryTimer=setTimeout(()=>connect(raw,false),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}};
     ws.onerror=()=>changed('Connection error');
     return true;
   }
-  function init(options){position=options.position;notify=options.onStatus;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
-  function move(x,y){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'move',x,y}))}
-  function disconnect(){shouldReconnect=false;clearTimeout(retryTimer);localStorage.removeItem(urlKey);if(socket){socket.onclose=null;socket.close();socket=null}peers.clear();endpoint='';changed('Solo')}
-  return {init,connect,move,disconnect,list:()=>[...peers.values()],get name(){return playerName()},set name(v){localStorage.setItem(nameKey,String(v).replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18)||'Traveler')},get endpoint(){return endpoint},get status(){return status}};
+  function send(value){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value))}
+  function init(options){position=options.position;notify=options.onStatus;onWorld=options.onWorld||onWorld;onNode=options.onNode||onNode;onEnemy=options.onEnemy||onEnemy;onReject=options.onReject||onReject;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
+  function disconnect(){shouldReconnect=false;clearTimeout(retryTimer);localStorage.removeItem(urlKey);if(socket){socket.onclose=null;socket.close();socket=null}selfId=null;peers.clear();endpoint='';changed('Solo')}
+  return {
+    init,connect,disconnect,
+    move:(x,y)=>send({type:'move',x,y}),
+    gather:id=>send({type:'gather',id}),
+    attack:(id,damage)=>send({type:'attack',id,damage}),
+    list:()=>[...peers.values()],
+    serverNow:()=>Date.now()+clockOffset,
+    get name(){return playerName()},
+    set name(v){localStorage.setItem(nameKey,String(v).replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18)||'Traveler')},
+    get endpoint(){return endpoint},
+    get status(){return status},
+    get connected(){return status==='Online'&&Boolean(selfId)&&socket?.readyState===WebSocket.OPEN},
+    get selfId(){return selfId}
+  };
 })();
