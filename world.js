@@ -1,7 +1,7 @@
 /* Realtime shared world client. The game remains playable when no world server is configured. */
 window.EmberWorld = (() => {
   const peers=new Map();
-  let socket=null,selfId=null,position=()=>({x:9,y:13}),getWeapon=()=>'training',getAppearance=()=>({hairStyle:'short',hairColor:'brown',armor:'cloth'}),notify=()=>{},onWorld=()=>{},onNode=()=>{},onEnemy=()=>{},onCast=()=>{},onAction=()=>{},onChat=()=>{},onBark=()=>{},onReject=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false,clockOffset=0;
+  let socket=null,selfId=null,position=()=>({x:9,y:13}),getWeapon=()=>'training',getAppearance=()=>({hairStyle:'short',hairColor:'brown',armor:'cloth'}),notify=()=>{},onWorld=()=>{},onProgress=()=>{},onMana=()=>{},onNode=()=>{},onEnemy=()=>{},onCast=()=>{},onAction=()=>{},onChat=()=>{},onBark=()=>{},onReject=()=>{},status='Solo',endpoint='',retryTimer=null,retryDelay=2000,shouldReconnect=false,clockOffset=0;
   const nameKey='embervale.playerName',urlKey='embervale.worldUrl';
   function playerName(){return localStorage.getItem(nameKey) || 'Traveler'}
   function serverUrl(raw){
@@ -26,6 +26,8 @@ window.EmberWorld = (() => {
     ws.onmessage=event=>{let m;try{m=JSON.parse(event.data)}catch{return}
       if(Number.isFinite(m.t))clockOffset=m.t-Date.now();
       if(m.type==='welcome'){selfId=m.id;peers.clear();for(const p of m.players||[])if(p.id!==selfId)peers.set(p.id,{...p,visualX:p.x,visualY:p.y});onWorld(m);changed('Online')}
+      if(m.type==='progress')onProgress(m);
+      if(m.type==='mana')onMana(m);
       if((m.type==='join'||m.type==='move')&&m.player?.id!==selfId){const old=peers.get(m.player.id);peers.set(m.player.id,{...m.player,visualX:old?.visualX??m.player.x,visualY:old?.visualY??m.player.y});changed('Online')}
       if(m.type==='leave'){peers.delete(m.id);changed('Online')}
       if(m.type==='node')onNode(m);
@@ -41,10 +43,15 @@ window.EmberWorld = (() => {
     return true;
   }
   function send(value){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(value))}
-  function init(options){position=options.position;getWeapon=options.getWeapon||getWeapon;getAppearance=options.getAppearance||getAppearance;notify=options.onStatus;onWorld=options.onWorld||onWorld;onNode=options.onNode||onNode;onEnemy=options.onEnemy||onEnemy;onCast=options.onCast||onCast;onAction=options.onAction||onAction;onChat=options.onChat||onChat;onBark=options.onBark||onBark;onReject=options.onReject||onReject;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
+  function init(options){position=options.position;getWeapon=options.getWeapon||getWeapon;getAppearance=options.getAppearance||getAppearance;notify=options.onStatus;onWorld=options.onWorld||onWorld;onProgress=options.onProgress||onProgress;onMana=options.onMana||onMana;onNode=options.onNode||onNode;onEnemy=options.onEnemy||onEnemy;onCast=options.onCast||onCast;onAction=options.onAction||onAction;onChat=options.onChat||onChat;onBark=options.onBark||onBark;onReject=options.onReject||onReject;const saved=new URLSearchParams(location.search).get('world')||localStorage.getItem(urlKey);if(saved)connect(saved);else if(location.protocol!=='file:'&&!location.hostname.endsWith('github.io'))connect(location.origin,false);else changed('Solo')}
   function disconnect(){shouldReconnect=false;clearTimeout(retryTimer);localStorage.removeItem(urlKey);if(socket){socket.onclose=null;socket.close();socket=null}selfId=null;peers.clear();endpoint='';changed('Solo')}
   return {
-    init,connect,disconnect,
+    init,connect,disconnect,reconnect:()=>{if(endpoint)return connect(endpoint,false);return false},
+    use:item=>send({type:'use',item}),
+    shop:(action,id)=>send({type:'shop',action,id}),
+    claim:id=>send({type:'claim',id}),
+    loadout:(spell,armed)=>send({type:'loadout',spell,armed}),
+    resetProgress:()=>send({type:'reset'}),
     move:(x,y)=>send({type:'move',x,y}),
     gather:id=>send({type:'gather',id}),
     attack:(id,damage)=>send({type:'attack',id,damage}),

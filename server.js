@@ -6,7 +6,7 @@ const { randomUUID, randomBytes, createHash, timingSafeEqual, scrypt: scryptCall
 const { promisify } = require('node:util');
 const { WebSocketServer, WebSocket } = require('ws');
 const scrypt = promisify(scryptCallback);
-const { REGROW, ENEMY_TYPES, SPELLS, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
+const { REGROW, ENEMY_TYPES, SPELLS, MAX_MANA, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
 
 const port = Number(process.env.PORT || 3001);
 const hasKey = (obj, key) => Object.prototype.hasOwnProperty.call(obj, String(key));
@@ -227,6 +227,127 @@ async function handleProgress(req, res, url) {
     sendJson(res, error.status || 502, {error:error.status ? error.message : 'Could not reach the save database.'});
   }
 }
+const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'combat', 'magic'];
+const ITEM_KEYS = ['wood', 'ore', 'fish', 'potion', 'bread', 'cheese', 'stew'];
+const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'magic'];
+const ITEM_NAMES = {wood:'Oak log', ore:'Iron ore', fish:'Fresh fish', potion:'Health potion', bread:'Bread', cheese:'Cheese', stew:'Hearty stew'};
+const ITEM_HEAL = {potion:40, bread:15, cheese:25, stew:45};
+const FOOD_PRICES = {potion:25, bread:8, cheese:14, stew:30};
+const SELL_PRICES = {wood:7, ore:12, fish:9};
+const WEAPON_STATS = {
+  training:{name:'Training sword', bonus:0, price:0},
+  bronze:{name:'Bronze sword', bonus:5, price:45},
+  iron:{name:'Iron sword', bonus:10, price:95}
+};
+const QUEST_RULES = {
+  wood:{need:5, reward:30},
+  ore:{need:4, reward:40},
+  slime:{need:3, reward:55},
+  goblin:{need:3, reward:65},
+  magic:{need:6, reward:50}
+};
+const GATHER_RULES = {
+  tree:{item:'wood', skill:'woodcutting', xp:8, key:'wood', text:'Chopped an oak log.'},
+  rock:{item:'ore', skill:'mining', xp:10, key:'ore', text:'Mined iron ore.'},
+  fish:{item:'fish', skill:'fishing', xp:7, key:null, text:'Caught a fresh fish.'}
+};
+function defaultProgress() {
+  return {
+    x:9, y:13, hp:100, mp:MAX_MANA, coins:20,
+    inv:{wood:0, ore:0, fish:0, potion:2, bread:1, cheese:0, stew:0},
+    xp:{woodcutting:0, mining:0, fishing:0, combat:0, magic:0},
+    progress:{wood:0, ore:0, slime:0, goblin:0, magic:0},
+    claimed:[], kills:0, nodes:{}, weapons:['training'], weapon:'training',
+    armors:['cloth'], armor:'cloth', hairStyle:'short', hairColor:'brown',
+    spell:'firebolt', armed:false, savedAt:0
+  };
+}
+function safeCount(value, fallback = 0) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.max(0, Math.min(100000000, n)) : fallback;
+}
+function sanitizeProgress(raw) {
+  const base = defaultProgress();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const s = raw;
+  const x = Number(s.x), y = Number(s.y), hp = Number(s.hp), mp = Number(s.mp);
+  base.x = Number.isFinite(x) ? Math.max(1, Math.min(36, Math.round(x))) : base.x;
+  base.y = Number.isFinite(y) ? Math.max(1, Math.min(26, Math.round(y))) : base.y;
+  base.hp = Number.isFinite(hp) ? Math.max(1, Math.min(100, Math.round(hp))) : 100;
+  base.mp = Number.isFinite(mp) ? Math.max(0, Math.min(MAX_MANA, Math.round(mp))) : MAX_MANA;
+  base.coins = safeCount(s.coins, 20);
+  base.kills = safeCount(s.kills, 0);
+  for (const key of ITEM_KEYS) base.inv[key] = safeCount(s.inv?.[key], base.inv[key]);
+  for (const key of SKILL_KEYS) base.xp[key] = safeCount(s.xp?.[key], 0);
+  for (const key of PROGRESS_KEYS) base.progress[key] = safeCount(s.progress?.[key], 0);
+  base.claimed = Array.isArray(s.claimed) ? [...new Set(s.claimed.filter(id => hasKey(QUEST_RULES, id)))] : [];
+  const weapons = Array.isArray(s.weapons) ? s.weapons.filter(id => hasKey(WEAPON_STATS, id)) : [];
+  base.weapons = [...new Set(['training', ...weapons])];
+  const armors = Array.isArray(s.armors) ? s.armors.filter(id => hasKey(ARMORS, id)) : [];
+  base.armors = [...new Set(['cloth', ...armors])];
+  base.weapon = base.weapons.includes(s.weapon) ? s.weapon : 'training';
+  base.armor = base.armors.includes(s.armor) ? s.armor : 'cloth';
+  base.hairStyle = hasKey(HAIR_STYLES, s.hairStyle) ? s.hairStyle : 'short';
+  base.hairColor = hasKey(HAIR_COLORS, s.hairColor) ? s.hairColor : 'brown';
+  base.spell = hasKey(SPELLS, s.spell) ? s.spell : 'firebolt';
+  base.armed = Boolean(s.armed) && !SPELLS[base.spell].heal;
+  base.savedAt = Number(s.savedAt) || 0;
+  return base;
+}
+function levelFromXp(xp) { return 1 + Math.floor(Math.sqrt(Math.max(0, Number(xp) || 0) / 45)); }
+function progressForClient(p) { return {...p.progress, savedAt: p.progress.savedAt || 0}; }
+function sendProgress(p, options = {}) {
+  if (!p.account || !p.progress) return;
+  send(p.ws, {type:'progress', state:progressForClient(p), initial:Boolean(options.initial), teleport:Boolean(options.teleport), notice:options.notice || ''});
+}
+function rejectAction(p, message) { send(p.ws, {type:'reject', message}); }
+function syncPlayerFromProgress(p) {
+  const s = p.progress;
+  if (!s) return;
+  p.x = s.x; p.y = s.y; p.weapon = s.weapon; p.armor = s.armor; p.hairStyle = s.hairStyle; p.hairColor = s.hairColor;
+}
+async function fetchProgressState(accountId) {
+  const response = await fetch(`${supabaseUrl}/rest/v1/player_progress?player_key=eq.${encodeURIComponent(accountId)}&select=state&limit=1`, {headers:supabaseHeaders()});
+  if (!response.ok) throw new Error(`Supabase read failed (${response.status}).`);
+  const rows = await response.json();
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return {found:Boolean(row), state:row?.state ?? null};
+}
+function queueProgressSave(p, delay = 900) {
+  if (!p.account || !p.progress || !p.canPersist || !supabaseReady) return;
+  p.progress.savedAt = Date.now();
+  p.dirty = true;
+  if (p.saveTimer) return;
+  p.saveTimer = setTimeout(() => { p.saveTimer = null; flushProgress(p); }, delay);
+  p.saveTimer.unref?.();
+}
+async function flushProgress(p) {
+  if (!p.account || !p.progress || !p.canPersist || !supabaseReady) return;
+  if (p.saving) { p.saveAgain = true; return; }
+  if (!p.dirty) return;
+  p.dirty = false; p.saving = true;
+  const state = {...p.progress, savedAt:Date.now()};
+  const updatedAt = new Date().toISOString();
+  try {
+    const response = await fetch(`${supabaseUrl}/rest/v1/player_progress?on_conflict=player_key`, {
+      method:'POST',
+      headers:supabaseHeaders({'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify({player_key:p.account.id, name:p.account.username, state, updated_at:updatedAt})
+    });
+    if (!response.ok) throw new Error(`Supabase write failed (${response.status}).`);
+    p.progress.savedAt = state.savedAt;
+  } catch (error) {
+    p.dirty = true;
+    console.error('Player progress save error:', error.message);
+  } finally {
+    p.saving = false;
+    if ((p.dirty || p.saveAgain) && !p.saveTimer) {
+      p.saveAgain = false;
+      p.saveTimer = setTimeout(() => { p.saveTimer = null; flushProgress(p); }, 2500);
+      p.saveTimer.unref?.();
+    }
+  }
+}
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -266,34 +387,65 @@ function worldSnapshot() {
     t: now
   };
 }
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   if (new URL(req.url, 'http://localhost').pathname !== '/world') { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws));
+  let session = null, loaded = null;
+  if (supabaseReady) {
+    try { session = await getSession(req); } catch (error) { console.error('World auth error:', error.message); }
+    if (session?.account) {
+      try { loaded = await fetchProgressState(session.account.id); }
+      catch (error) { console.error('World progress load error:', error.message); }
+    }
+  }
+  if (socket.destroyed) return;
+  wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, session, loaded));
 });
-wss.on('connection', ws => {
+wss.on('connection', (ws, session, loaded) => {
   const id = randomUUID();
-  const p = {id, name:'Traveler', x:9, y:13, weapon:'training', hairStyle:'short', hairColor:'brown', armor:'cloth', ws, lastMove:0, lastGather:0, lastAttack:0, lastCast:0, lastAction:0, lastChat:0, lastBark:0};
+  const account = session?.account && loaded ? session.account : null;
+  const p = {id, name:'Traveler', x:9, y:13, weapon:'training', hairStyle:'short', hairColor:'brown', armor:'cloth', ws, account, progress:null, canPersist:false, dirty:false, saving:false, saveAgain:false, saveTimer:null, positionDirty:false, manaDirty:false, lastManaAt:Date.now(), lastShop:0, lastMove:0, lastGather:0, lastAttack:0, lastCast:0, lastAction:0, lastChat:0, lastBark:0};
+  if (account) {
+    p.progress = sanitizeProgress(loaded.state);
+    p.canPersist = true;
+    p.name = account.username;
+    syncPlayerFromProgress(p);
+  }
   players.set(id,p);
   send(ws,{type:'welcome', id, players:[...players.values()].map(publicPlayer), ...worldSnapshot()});
+  if (account) {
+    sendProgress(p, {initial:true});
+    if (!loaded.found) queueProgressSave(p, 50);
+  }
   broadcast({type:'join', player:publicPlayer(p)}, ws);
   ws.on('message', data => {
     let m; try { m=JSON.parse(data.toString()); } catch { return; }
     if (m.type === 'hello') {
-      p.name=String(m.name || 'Traveler').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18) || 'Traveler';
-      if (WEAPONS.includes(m.weapon)) p.weapon = m.weapon;
-      if (hasKey(HAIR_STYLES, m.hairStyle)) p.hairStyle = m.hairStyle;
-      if (hasKey(HAIR_COLORS, m.hairColor)) p.hairColor = m.hairColor;
-      if (hasKey(ARMORS, m.armor)) p.armor = m.armor;
+      if (p.account) p.name = p.account.username;
+      else {
+        p.name=String(m.name || 'Traveler').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18) || 'Traveler';
+        if (WEAPONS.includes(m.weapon)) p.weapon = m.weapon;
+        if (hasKey(HAIR_STYLES, m.hairStyle)) p.hairStyle = m.hairStyle;
+        if (hasKey(HAIR_COLORS, m.hairColor)) p.hairColor = m.hairColor;
+        if (hasKey(ARMORS, m.armor)) p.armor = m.armor;
+      }
       broadcast({type:'move', player:publicPlayer(p)}, ws);
     }
     if (m.type === 'appearance') {
       if (hasKey(HAIR_STYLES, m.hairStyle)) p.hairStyle = m.hairStyle;
       if (hasKey(HAIR_COLORS, m.hairColor)) p.hairColor = m.hairColor;
-      if (hasKey(ARMORS, m.armor)) p.armor = m.armor;
+      if (hasKey(ARMORS, m.armor) && (!p.progress || p.progress.armors.includes(m.armor))) p.armor = m.armor;
+      if (p.account && p.progress) {
+        p.progress.hairStyle = p.hairStyle; p.progress.hairColor = p.hairColor; p.progress.armor = p.armor;
+        queueProgressSave(p);
+      }
       broadcast({type:'move', player:publicPlayer(p)}, ws);
     }
     if (m.type === 'weapon') {
-      if (WEAPONS.includes(m.weapon)) { p.weapon = m.weapon; broadcast({type:'move', player:publicPlayer(p)}); }
+      if (WEAPONS.includes(m.weapon) && (!p.progress || p.progress.weapons.includes(m.weapon))) {
+        p.weapon = m.weapon;
+        if (p.progress) { p.progress.weapon = m.weapon; queueProgressSave(p); }
+        broadcast({type:'move', player:publicPlayer(p)});
+      }
     }
     if (m.type === 'action') {
       const kind = String(m.kind || '');
@@ -326,6 +478,7 @@ wss.on('connection', ws => {
       const now=Date.now(), x=Number(m.x), y=Number(m.y);
       if (now-p.lastMove<60 || !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>=38 || y<0 || y>=28) return;
       p.lastMove=now;p.x=Math.round(x*100)/100;p.y=Math.round(y*100)/100;
+      if (p.account && p.progress) { p.progress.x = Math.round(p.x); p.progress.y = Math.round(p.y); p.positionDirty = true; }
       broadcast({type:'move', player:publicPlayer(p)}, ws);
     }
     if (m.type === 'gather') {
@@ -337,7 +490,21 @@ wss.on('connection', ws => {
       if (node.cool > now) { const seconds=Math.ceil((node.cool-now)/1000);const message=node.type==='tree'?`This tree regrows in ${seconds}s.`:node.type==='fish'?`The fishing spot is available again in ${seconds}s.`:`This ore regrows in ${seconds}s.`;send(ws,{type:'reject', message}); return; }
       p.lastGather = now;
       node.cool = now + REGROW[node.type];
-      broadcast({type:'node', id:node.id, cool:node.cool, by:id, t:now});
+      let reward = null;
+      if (p.account && p.progress) {
+        const rule = GATHER_RULES[node.type];
+        const s = p.progress;
+        if (rule) {
+          s.inv[rule.item] = (s.inv[rule.item] || 0) + 1;
+          s.xp[rule.skill] += rule.xp;
+          if (rule.key) s.progress[rule.key] = (s.progress[rule.key] || 0) + 1;
+          s.savedAt = Date.now();
+          reward = {item:rule.item, label:`+1 ${ITEM_NAMES[rule.item]}`, text:rule.text};
+        }
+        sendProgress(p);
+        queueProgressSave(p);
+      }
+      broadcast({type:'node', id:node.id, cool:node.cool, by:id, t:now, reward});
     }
     if (m.type === 'attack') {
       const e = world.enemies.find(e => e.id === String(m.id || ''));
@@ -346,12 +513,46 @@ wss.on('connection', ws => {
       if (now-p.lastAttack<700) return;
       if (!inRange(p,e)) { send(ws,{type:'reject', message:`Move closer to fight that ${ENEMY_TYPES[e.type].name.toLowerCase()}.`}); return; }
       if (e.deadUntil > now) { send(ws,{type:'reject', message:`That ${ENEMY_TYPES[e.type].name.toLowerCase()} is already defeated.`}); return; }
-      const damage = Math.max(1, Math.min(60, Math.round(Number(m.damage) || 14)));
+      const authoritative = Boolean(p.account && p.progress);
+      const damage = authoritative
+        ? 14 + levelFromXp(p.progress.xp.combat)*2 + (WEAPON_STATS[p.progress.weapon] || WEAPON_STATS.training).bonus
+        : Math.max(1, Math.min(60, Math.round(Number(m.damage) || 14)));
       p.lastAttack = now;
       e.hp = Math.max(0, e.hp - damage);
       const killed = e.hp === 0;
       if (killed) e.deadUntil = now + ENEMY_TYPES[e.type].respawn;
-      broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, t:now});
+      let outcome = null;
+      if (authoritative) {
+        const cfg = ENEMY_TYPES[e.type];
+        const s = p.progress;
+        s.xp.combat += cfg.xp;
+        if (killed) {
+          s.kills++;
+          s.progress[e.type] = (s.progress[e.type] || 0) + 1;
+          s.coins += cfg.coins;
+          outcome = {coins:cfg.coins};
+          s.savedAt = Date.now();
+          sendProgress(p);
+          queueProgressSave(p);
+        } else {
+          const reduction = ARMORS[s.armor]?.reduce || 0;
+          const hit = Math.max(1, cfg.hit - reduction);
+          s.hp = Math.max(0, s.hp - hit);
+          let fainted = false;
+          if (s.hp === 0) {
+            fainted = true;
+            s.hp = 100; s.x = 9; s.y = 13;
+            s.coins = Math.max(0, s.coins - 10);
+            p.x = 9; p.y = 13;
+            broadcast({type:'move', player:publicPlayer(p)}, ws);
+          }
+          outcome = {hit, fainted};
+          s.savedAt = Date.now();
+          sendProgress(p, {teleport:fainted});
+          queueProgressSave(p);
+        }
+      }
+      broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, outcome, t:now});
     }
     if (m.type === 'cast') {
       const spellKey = String(m.spell || '');
@@ -366,25 +567,153 @@ wss.on('connection', ws => {
         if (!e || e.deadUntil > now) return;
         if (Math.abs(p.x-e.x)+Math.abs(p.y-e.y) > spell.range) { send(ws,{type:'reject', message:`Move closer to cast ${spell.name}.`}); return; }
       }
+      const authoritative = Boolean(p.account && p.progress);
+      if (authoritative && p.progress.mp < spell.mana) { send(ws,{type:'reject', message:`Need ${spell.mana} mana for ${spell.name}.`}); return; }
       p.lastCast = now;
+      let damage = 0, killed = false, outcome = null;
+      if (e) {
+        const lvl = authoritative ? levelFromXp(p.progress.xp.magic) : Math.min(20, Math.max(1, Math.round(Number(m.level) || 1)));
+        damage = spell.damage + (lvl-1)*2;
+      }
+      if (authoritative) {
+        const s = p.progress;
+        s.mp = Math.max(0, s.mp - spell.mana);
+        s.xp.magic += 8;
+        s.progress.magic = (s.progress.magic || 0) + 1;
+        if (spell.heal) {
+          s.hp = Math.min(100, s.hp + spell.heal);
+        } else if (e) {
+          e.hp = Math.max(0, e.hp - damage);
+          killed = e.hp === 0;
+          if (killed) {
+            const cfg = ENEMY_TYPES[e.type];
+            e.deadUntil = now + cfg.respawn;
+            s.kills++;
+            s.progress[e.type] = (s.progress[e.type] || 0) + 1;
+            s.coins += cfg.coins;
+            outcome = {coins:cfg.coins};
+          } else outcome = {coins:0};
+        }
+        s.savedAt = Date.now();
+        sendProgress(p);
+        queueProgressSave(p);
+      }
       broadcast({type:'cast', by:id, spell:spellKey, x:p.x, y:p.y, tx:e?e.x:p.x, ty:e?e.y:p.y, t:now});
       if (e) {
-        const lvl = Math.min(20, Math.max(1, Math.round(Number(m.level) || 1)));
-        const damage = spell.damage + (lvl-1)*2;
-        e.hp = Math.max(0, e.hp - damage);
-        const killed = e.hp === 0;
-        if (killed) e.deadUntil = now + ENEMY_TYPES[e.type].respawn;
-        broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, spell:spellKey, t:now});
+        if (!authoritative) {
+          e.hp = Math.max(0, e.hp - damage);
+          killed = e.hp === 0;
+          if (killed) e.deadUntil = now + ENEMY_TYPES[e.type].respawn;
+        }
+        broadcast({type:'enemy', id:e.id, hp:e.hp, deadUntil:e.deadUntil, by:id, damage, killed, spell:spellKey, outcome, t:now});
       }
+    }
+    if (m.type === 'use') {
+      if (!p.account || !p.progress) return;
+      const item = String(m.item || '');
+      if (!hasKey(ITEM_HEAL, item)) return;
+      if (!(p.progress.inv[item] > 0)) { rejectAction(p, 'None left.'); return; }
+      if (p.progress.hp >= 100) { rejectAction(p, 'Already at full health.'); return; }
+      p.progress.inv[item]--;
+      p.progress.hp = Math.min(100, p.progress.hp + ITEM_HEAL[item]);
+      const notice = item === 'potion' ? 'Health restored.' : `Ate ${ITEM_NAMES[item]}. +${ITEM_HEAL[item]} HP`;
+      sendProgress(p, {notice});
+      queueProgressSave(p);
+      broadcast({type:'action', by:id, kind:'heal', label:`+${ITEM_HEAL[item]} HP`, x:p.x, y:p.y, t:Date.now()});
+    }
+    if (m.type === 'shop') {
+      if (!p.account || !p.progress) return;
+      const action = String(m.action || ''), id = String(m.id || '');
+      const s = p.progress;
+      if (action === 'buyweapon') {
+        if (!hasKey(WEAPON_STATS, id) || id === 'training') return;
+        if (s.weapons.includes(id)) { rejectAction(p, `You already own the ${WEAPON_STATS[id].name}.`); return; }
+        const price = WEAPON_STATS[id].price;
+        if (s.coins < price) { rejectAction(p, 'Not enough coins.'); return; }
+        s.coins -= price; s.weapons.push(id); s.weapon = id; p.weapon = id;
+        sendProgress(p, {notice:`Bought and equipped ${WEAPON_STATS[id].name}.`});
+        queueProgressSave(p);
+        broadcast({type:'move', player:publicPlayer(p)}, ws);
+        return;
+      }
+      if (action === 'buyarmor') {
+        if (!hasKey(ARMORS, id) || id === 'cloth') return;
+        if (s.armors.includes(id)) { rejectAction(p, `You already own ${ARMORS[id].name}.`); return; }
+        if (s.coins < ARMORS[id].price) { rejectAction(p, 'Not enough coins.'); return; }
+        s.coins -= ARMORS[id].price; s.armors.push(id); s.armor = id; p.armor = id;
+        sendProgress(p, {notice:`Bought and equipped ${ARMORS[id].name}.`});
+        queueProgressSave(p);
+        broadcast({type:'move', player:publicPlayer(p)}, ws);
+        return;
+      }
+      if (action === 'buyfood') {
+        if (!hasKey(FOOD_PRICES, id)) return;
+        const price = FOOD_PRICES[id];
+        if (s.coins < price) { rejectAction(p, 'Not enough coins.'); return; }
+        s.coins -= price; s.inv[id] = (s.inv[id] || 0) + 1;
+        const notice = id === 'potion' ? 'Bought a health potion.' : `Bought ${ITEM_NAMES[id]}.`;
+        sendProgress(p, {notice});
+        queueProgressSave(p);
+        return;
+      }
+      if (action === 'sell') {
+        if (!hasKey(SELL_PRICES, id)) return;
+        if (!(s.inv[id] > 0)) { rejectAction(p, 'You have none to sell.'); return; }
+        s.inv[id]--; s.coins += SELL_PRICES[id];
+        sendProgress(p, {notice:`Sold ${ITEM_NAMES[id]} for ${SELL_PRICES[id]} coins.`});
+        queueProgressSave(p);
+      }
+    }
+    if (m.type === 'claim') {
+      if (!p.account || !p.progress) return;
+      const id = String(m.id || ''), rule = QUEST_RULES[id];
+      if (!rule || p.progress.claimed.includes(id)) return;
+      if ((p.progress.progress[id] || 0) < rule.need) { rejectAction(p, 'That quest is not complete yet.'); return; }
+      p.progress.claimed.push(id);
+      p.progress.coins += rule.reward;
+      sendProgress(p, {notice:`Quest complete! +${rule.reward} coins`});
+      queueProgressSave(p);
+      broadcast({type:'action', by:id, kind:'reward', label:`+${rule.reward} coins`, x:p.x, y:p.y, t:Date.now()});
+    }
+    if (m.type === 'loadout') {
+      if (!p.account || !p.progress) return;
+      if (hasKey(SPELLS, m.spell)) p.progress.spell = m.spell;
+      p.progress.armed = Boolean(m.armed) && !SPELLS[p.progress.spell].heal;
+      queueProgressSave(p);
+    }
+    if (m.type === 'reset') {
+      if (!p.account || !p.progress) return;
+      p.progress = defaultProgress();
+      syncPlayerFromProgress(p);
+      sendProgress(p, {initial:true, notice:'A new adventure begins.'});
+      queueProgressSave(p, 50);
+      broadcast({type:'move', player:publicPlayer(p)});
     }
   });
   ws.isAlive=true;ws.on('pong',()=>{ws.isAlive=true});
-  ws.on('close', () => { players.delete(id);broadcast({type:'leave',id}); });
+  ws.on('close', () => {
+    players.delete(id);broadcast({type:'leave',id});
+    if (p.account && p.progress) {
+      if (p.saveTimer) { clearTimeout(p.saveTimer); p.saveTimer = null; }
+      if (p.positionDirty || p.manaDirty) { p.dirty = true; p.positionDirty = false; p.manaDirty = false; }
+      if (p.dirty) flushProgress(p);
+    }
+  });
   ws.on('error', () => {});
 });
 setInterval(()=>{
   const now = Date.now();
   for (const [key, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(key);
+  for (const p of players.values()) {
+    if (p.account && p.progress && now - p.lastManaAt >= 1100) {
+      p.lastManaAt = now;
+      if (p.progress.mp < MAX_MANA) {
+        p.progress.mp = Math.min(MAX_MANA, p.progress.mp + 1);
+        p.manaDirty = true;
+        send(p.ws, {type:'mana', mp:p.progress.mp});
+      }
+    }
+  }
   for (const e of world.enemies) {
     if (e.deadUntil && e.deadUntil <= now) {
       e.hp = ENEMY_TYPES[e.type].hp;
@@ -393,5 +722,14 @@ setInterval(()=>{
     }
   }
 },500).unref();
+setInterval(()=>{
+  for (const p of players.values()) {
+    if (!p.account || !p.progress) continue;
+    if (p.positionDirty || p.manaDirty) {
+      p.positionDirty = false; p.manaDirty = false;
+      queueProgressSave(p, 0);
+    }
+  }
+},8000).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue}ws.isAlive=false;ws.ping()}},30000).unref();
 server.listen(port,'0.0.0.0',()=>console.log(`Embervale world listening on ${port}`));
