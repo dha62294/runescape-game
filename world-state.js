@@ -4,7 +4,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EmberWorldState = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, () => {
-  const TREES = [[7,9],[5,10],[12,8],[14,10],[16,7],[4,15],[15,17],[19,10],[22,7],[24,16],[3,6],[17,22],[11,23],[25,21],[30,20],[34,17],[33,25]];
+  const TREES = [[7,9],[5,10],[12,8],[15,10],[16,7],[4,15],[15,17],[19,10],[22,7],[24,16],[3,6],[17,22],[11,23],[25,21],[30,20],[34,17],[33,25]];
   const ROCKS = [[29,6],[31,8],[34,10],[28,10],[32,5],[35,7],[25,5],[29,16],[33,18]];
   const FISH = [[4,19],[6,19],[8,21],[6,23]];
   const SLIMES = [[19,15],[23,11],[25,18],[31,14],[17,19]];
@@ -34,7 +34,10 @@
   const SPELL_KEYS = ['firebolt','frostbolt','mend'];
   const MAX_MANA = 50;
   const WEAPONS = ['training','bronze','iron'];
-  const HAIR_STYLES = {short:'Short', long:'Long', ponytail:'Ponytail', bun:'Bun', spiky:'Spiky'};
+  const HAIR_STYLES = {
+    short:'Short', long:'Long', ponytail:'Ponytail', bun:'Bun', spiky:'Spiky',
+    bob:'Bob', braids:'Braids', mohawk:'Mohawk', afro:'Afro', twintails:'Twin tails'
+  };
   const HAIR_COLORS = {
     black:{name:'Black', hex:'#2b2420'},
     brown:{name:'Chestnut', hex:'#6a4229'},

@@ -17,6 +17,28 @@ const progressKeyPattern = /^[A-Za-z0-9_-]{16,80}$/;
 const usernamePattern = /^[A-Za-z0-9_-]{3,18}$/;
 const sessionCookie = 'embervale_session';
 const sessionMaxAge = 60 * 60 * 24 * 30;
+const loginAttempts = new Map();
+const loginMaxAttempts = 5;
+const loginWindowMs = 10 * 60 * 1000;
+function clientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || req.socket.remoteAddress || 'unknown';
+}
+function checkLoginLimit(key) {
+  const entry = loginAttempts.get(key);
+  if (!entry) return null;
+  const now = Date.now();
+  if (entry.resetAt <= now) { loginAttempts.delete(key); return null; }
+  if (entry.count < loginMaxAttempts) return null;
+  return {seconds:Math.max(1, Math.ceil((entry.resetAt - now) / 1000))};
+}
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || entry.resetAt <= now) loginAttempts.set(key, {count:1, resetAt:now + loginWindowMs});
+  else entry.count += 1;
+}
+function clearLoginFailures(key) { loginAttempts.delete(key); }
 function sendJson(res, status, value) {
   res.writeHead(status, {'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store'});
   res.end(JSON.stringify(value));
@@ -141,11 +163,24 @@ async function handleAuth(req, res, url) {
       sendJson(res, 200, {ok:true, user:{id:account.id, username:account.username}});
       return;
     }
+    const limitKey = `${clientIp(req)}|${username.toLowerCase()}`;
+    const limited = checkLoginLimit(limitKey);
+    if (limited) {
+      const minutes = Math.ceil(limited.seconds / 60);
+      const message = limited.seconds >= 60 ? `Too many login attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.` : `Too many login attempts. Try again in ${limited.seconds} second${limited.seconds === 1 ? '' : 's'}.`;
+      sendJson(res, 429, {error:message});
+      return;
+    }
     const response = await fetch(`${supabaseUrl}/rest/v1/player_accounts?username_lower=eq.${encodeURIComponent(username.toLowerCase())}&select=id,username,password_hash&limit=1`, {headers:supabaseHeaders()});
     if (!response.ok) throw new Error(`Account read failed (${response.status}).`);
     const accounts = await response.json();
     const account = Array.isArray(accounts) ? accounts[0] : null;
-    if (!account || !(await verifyPassword(password, account.password_hash))) { sendJson(res, 401, {error:'Wrong username or password.'}); return; }
+    if (!account || !(await verifyPassword(password, account.password_hash))) {
+      recordLoginFailure(limitKey);
+      sendJson(res, 401, {error:'Wrong username or password.'});
+      return;
+    }
+    clearLoginFailures(limitKey);
     const token = await createSession(account.id);
     setSessionCookie(req, res, token);
     sendJson(res, 200, {ok:true, user:{id:account.id, username:account.username}});
@@ -349,6 +384,7 @@ wss.on('connection', ws => {
 });
 setInterval(()=>{
   const now = Date.now();
+  for (const [key, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(key);
   for (const e of world.enemies) {
     if (e.deadUntil && e.deadUntil <= now) {
       e.hp = ENEMY_TYPES[e.type].hp;
