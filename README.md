@@ -6,7 +6,7 @@ An original, small fantasy adventure inspired by classic browser RPGs. Explore, 
 
 Open `index.html` in a browser, or serve this directory with `python3 -m http.server 8000` and visit `http://localhost:8000`.
 
-Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, slime, or trader to interact. Press H to drink a health potion.
+Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, slime, or trader to interact. Press H to drink a health potion. The trader sells bronze and iron swords; equip owned swords from the Bag panel to increase combat damage. Fishing spots are in Stillwater Pond.
 
 ## Deploy on GitHub Pages
 

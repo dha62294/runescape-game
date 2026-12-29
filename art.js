@@ -106,6 +106,28 @@ const EmberArt = (() => {
     c.fillStyle='#332f26';c.fillRect(x+4,y+91,88,7);c.fillStyle='#e3c183';c.fillRect(x+2,y+91,91,3);
     c.fillStyle='#31473b';c.fillRect(x+10,y+105,75,17);c.strokeStyle='#c0a76e';c.lineWidth=1;c.strokeRect(x+10.5,y+105.5,75,17);c.font='bold 10px Georgia';c.textAlign='center';c.fillStyle='#f2ddb0';c.fillText('TRADING POST',x+47,y+117);c.textAlign='start';
   }
+  function handTool(c,kind,weapon='training'){
+    c.lineCap='round';
+    if(kind==='tree'){
+      c.strokeStyle='#9a7349';c.lineWidth=3;c.beginPath();c.moveTo(0,1);c.lineTo(0,-17);c.stroke();
+      poly(c,[[-2,-18],[7,-22],[10,-17],[2,-13]],'#aebfc0');
+      c.strokeStyle='#edf2de';c.lineWidth=1;c.beginPath();c.moveTo(7,-22);c.lineTo(10,-17);c.stroke();
+    }else if(kind==='rock'){
+      c.strokeStyle='#a27b4f';c.lineWidth=3;c.beginPath();c.moveTo(0,2);c.lineTo(0,-18);c.stroke();
+      c.strokeStyle='#c3d1cb';c.lineWidth=4;c.beginPath();c.moveTo(-11,-18);c.quadraticCurveTo(0,-23,11,-17);c.stroke();
+      c.strokeStyle='#e8eee2';c.lineWidth=1;c.beginPath();c.moveTo(-11,-18);c.lineTo(-7,-20);c.stroke();
+    }else if(kind==='fish'){
+      c.strokeStyle='#b78e60';c.lineWidth=2;c.beginPath();c.moveTo(0,3);c.lineTo(2,-27);c.stroke();
+      c.strokeStyle='#dce9d8';c.lineWidth=1;c.beginPath();c.moveTo(2,-27);c.quadraticCurveTo(13,-24,14,-10);c.stroke();
+      ellipse(c,14,-9,2,2,'#e6d47a');
+    }else{
+      const blade=weapon==='iron'?'#dce9e9':weapon==='bronze'?'#ca9570':'#c1a276';
+      c.strokeStyle='#795337';c.lineWidth=3;c.beginPath();c.moveTo(0,4);c.lineTo(0,-5);c.stroke();
+      c.strokeStyle='#d8bb80';c.lineWidth=3;c.beginPath();c.moveTo(-5,-5);c.lineTo(5,-5);c.stroke();
+      poly(c,[[-3,-6],[-3,-25],[0,-29],[3,-25],[3,-6]],blade);
+      c.strokeStyle='#ffffff88';c.lineWidth=1;c.beginPath();c.moveTo(-1,-9);c.lineTo(-1,-25);c.stroke();
+    }
+  }
   function person(c,x,y,trader,now,pose={}){
     const walking=pose.moving&&!trader;
     const bob=trader?Math.sin(now/850)*.35:walking?Math.abs(Math.sin(now/95))*2:Math.sin(now/520)*.65;
@@ -120,12 +142,14 @@ const EmberArt = (() => {
     else{ellipse(c,x+24,y+8+bob,10,5,'#543a2c');poly(c,[[x+14,y+8+bob],[x+17,y+2+bob],[x+28,y+3+bob],[x+34,y+10+bob]],'#533a2c')}
     c.fillStyle='#2a2b27';c.fillRect(x+20,y+15+bob,2,2);c.fillRect(x+28,y+15+bob,2,2);
     c.fillStyle='#6e513c';c.fillRect(x+23,y+21+bob,4,1);
-    if(pose.action&&now-pose.action.at<380){
-      const p=(now-pose.action.at)/380;
-      c.save();c.translate(x+37,y+25+bob);c.rotate(-1.3+p*2.6);
-      c.strokeStyle=pose.action.kind==='combat'?'#cde8e8':'#e9c47c';c.lineWidth=3;
-      c.beginPath();c.moveTo(0,0);c.lineTo(0,-18);c.stroke();
-      ellipse(c,0,-19,4,3,pose.action.kind==='combat'?'#eaf4e8':'#b4bfc0');c.restore();
+    if(!trader){
+      const active=pose.action&&['tree','rock','fish','combat'].includes(pose.action.kind)&&now-pose.action.at>=0&&now-pose.action.at<450;
+      const kind=active?pose.action.kind:'combat';
+      const p=active?(now-pose.action.at)/450:0;
+      c.save();c.translate(x+37,y+27+bob);
+      c.rotate(active?(kind==='fish'?-.4+p*.9:-1.1+p*2.2):.5);
+      c.scale(active?1:.68,active?1:.68);
+      handTool(c,kind,pose.weapon);c.restore();
     }
     if(!trader){c.strokeStyle='#f5d99a';c.lineWidth=1.5;c.beginPath();c.arc(x+24,y+24+bob,14,.1,3);c.stroke();c.fillStyle='#e9c879';c.beginPath();c.moveTo(x+24,y-13);c.lineTo(x+29,y-5);c.lineTo(x+24,y-8);c.lineTo(x+19,y-5);c.closePath();c.fill()}
     else{c.fillStyle='#f5dd9a';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText('TRADE',x+24,y-6);c.textAlign='start'}
