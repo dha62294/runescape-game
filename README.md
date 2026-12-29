@@ -1,18 +1,18 @@
 # Embervale
 
-An original, small fantasy adventure inspired by classic browser RPGs. Explore, gather logs, ore, and fish, fight slimes, cave bats, goblins, and skeletons, cast spells, earn coins, complete quests, and grow five skills. Progress saves locally in your browser.
+An original, small fantasy adventure inspired by classic browser RPGs. Explore, gather logs, ore, and fish, fight slimes, cave bats, goblins, and skeletons, cast spells, earn coins, complete quests, and grow five skills. When served by `server.js` with Supabase configured, progress saves to Supabase and falls back to browser storage when the cloud is unavailable.
 
 ## Play locally
 
 Open `index.html` in a browser, or serve this directory with `python3 -m http.server 8000` and visit `http://localhost:8000`.
 
-On your first visit, enter your adventurer's name before setting out. Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, monster, or trader to interact. Slimes, cave bats, goblins, and skeletons roam the wilds and each has its own health, damage, respawn time, and coin reward. Open the **Magic** tab to cast Fire Bolt, Frost Bolt, or Mend: spells use recharging mana, keys **1**/**2**/**3** cast them, and **Arm** (or **Q**) lets you click a monster to cast from range. Click the village shih tzus — white Louie, light black China, and black Ripley — to hear them bark. Press H to drink a health potion. The trader sells bronze and iron swords; equip owned swords from the Bag panel to increase combat damage. Fishing spots are in Stillwater Pond.
+On your first visit, enter your adventurer's name before setting out. Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, rock, fish, monster, or trader to interact. Slimes, cave bats, goblins, and skeletons roam the wilds and each has its own health, damage, respawn time, and coin reward. Open the **Bag** tab to change your hair style, hair color, and armor. Open the **Magic** tab to cast Fire Bolt, Frost Bolt, or Mend: spells use recharging mana, keys **1**/**2**/**3** cast them, and **Arm** (or **Q**) lets you click a monster to cast from range. Click the village shih tzus — white Louie, light black China, and black Ripley — to hear them bark. Press H to drink a health potion. The trader sells bronze and iron swords and leather and iron armor; equip owned gear from the Bag panel. Swords increase combat damage and armor reduces damage you take. Fishing spots are in Stillwater Pond.
 
 ## Deploy on GitHub Pages
 
 The repository includes `.github/workflows/pages.yml`, which publishes the static site on pushes to `main`. In GitHub repository settings, open **Pages** and choose **GitHub Actions** as the build and deployment source. The game will appear at `https://dha62294.github.io/runescape-game/` once the deployment completes.
 
-There are no build dependencies or credentials. The Google Font is optional; the game remains playable if it cannot load.
+There are no build dependencies. The Google Font is optional; the game remains playable if it cannot load. The static GitHub Pages version saves progress in the browser only, because it has no server for cloud saves.
 
 ## Shared world on Render
 
@@ -24,4 +24,18 @@ To deploy:
 2. Wait for the Render health check to pass, then open the service URL. Share that URL with other players.
 3. To use the GitHub Pages version instead, open its 🌐 world panel and enter the Render service URL. The game saves that address in the browser and reconnects automatically.
 
-No keys or environment variables are required. Render free services can take time to wake after inactivity. A server restart briefly disconnects players; their local progress is unaffected. Run the shared world locally with `npm ci`, `npm start`, then open `http://localhost:3001/` in two browser windows. `PORT` can override the port.
+## Cloud saves with Supabase
+
+`server.js` saves each player's full progress to Supabase Postgres through private server endpoints (`GET /api/progress?key=...` and `POST /api/progress`). The browser never receives a database key. Progress includes position, health, mana, coins, inventory, skills, quests, kills, resource timers, weapons, armor, hair, and spell state. Local browser storage stays as an offline fallback.
+
+Players can also create a username and password account from the **Sign in** button in the top bar. The server hashes passwords with salted scrypt and stores only the hash in `public.player_accounts`. Login sessions use random tokens; only a SHA-256 hash of each token is stored in `public.player_sessions`, and the browser holds the token in an HttpOnly cookie. Logged-in progress is saved under the account, so it loads after login on another browser.
+
+1. Create a project at [supabase.com](https://supabase.com/dashboard).
+2. Open the **SQL Editor**, create a new query, paste [supabase/schema.sql](supabase/schema.sql), and run it. This creates `public.player_progress`, `public.player_accounts`, and `public.player_sessions` with row level security enabled and no public policies.
+3. Open **Project Settings → API** and copy the **Project URL** and the **Secret Key** (the `service_role` key in older projects). Keep this secret key on the server only. The publishable key is not needed.
+4. Set these environment variables on the game server (`server.js`), in Render's service environment, and in Freebuff under **Settings → Project settings → Secrets** for local commands:
+   - `SUPABASE_URL` — your Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` — your service role key
+5. Restart the server. The health check at `/health` reports `"supabase":true` when the keys are loaded. The footer in the game shows whether progress saved to Supabase or only in the browser.
+
+The Render blueprint declares both variables with `sync: false`, so Render asks for them when you create the Blueprint. Without these variables the game still runs and saves locally in the browser. Render free services can take time to wake after inactivity. A server restart briefly disconnects players; their cloud progress stays in Supabase. Run the shared world locally with `npm ci`, `npm start`, then open `http://localhost:3001/` in two browser windows. `PORT` can override the port.

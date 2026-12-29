@@ -34,6 +34,21 @@
   const SPELL_KEYS = ['firebolt','frostbolt','mend'];
   const MAX_MANA = 50;
   const WEAPONS = ['training','bronze','iron'];
+  const HAIR_STYLES = {short:'Short', long:'Long', ponytail:'Ponytail', bun:'Bun', spiky:'Spiky'};
+  const HAIR_COLORS = {
+    black:{name:'Black', hex:'#2b2420'},
+    brown:{name:'Chestnut', hex:'#6a4229'},
+    auburn:{name:'Auburn', hex:'#a34f2c'},
+    blonde:{name:'Golden', hex:'#d9b45b'},
+    silver:{name:'Silver', hex:'#c6cbd0'},
+    plum:{name:'Plum', hex:'#7b447d'},
+    teal:{name:'Teal', hex:'#2f8580'}
+  };
+  const ARMORS = {
+    cloth:   {name:'Traveler garb', icon:'🧥', reduce:0, price:0,  desc:'Simple cloth. No damage reduction.'},
+    leather: {name:'Leather armor', icon:'🦺', reduce:2, price:45, desc:'Reduces damage by 2.'},
+    iron:    {name:'Iron armor',    icon:'🛡️', reduce:4, price:95, desc:'Reduces damage by 4.'}
+  };
   const ACTIONS = ['tree','rock','fish','combat','magic','heal','reward'];
   const DOGS = [
     {id:'louie', name:'Louie', coat:'white', x:11, y:12},
@@ -61,5 +76,5 @@
     return {nodes, enemies};
   }
 
-  return {TREES, ROCKS, FISH, SLIMES, BATS, GOBLINS, SKELETONS, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, ENEMY_TYPES, ENEMY_SPAWNS, SPELLS, SPELL_KEYS, MAX_MANA, WEAPONS, ACTIONS, DOGS, DOG_BARKS, createWorld};
+  return {TREES, ROCKS, FISH, SLIMES, BATS, GOBLINS, SKELETONS, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, ENEMY_TYPES, ENEMY_SPAWNS, SPELLS, SPELL_KEYS, MAX_MANA, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld};
 });
