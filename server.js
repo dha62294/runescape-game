@@ -103,7 +103,7 @@ wss.on('connection', ws => {
       const now = Date.now();
       if (now-p.lastGather<120) return;
       if (!inRange(p,node)) { send(ws,{type:'reject', message:'Move closer to reach that resource.'}); return; }
-      if (node.cool > now) { send(ws,{type:'reject', message:`${node.type==='tree'?'This tree':'This ore'} regrows in ${Math.ceil((node.cool-now)/1000)}s.`}); return; }
+      if (node.cool > now) { const seconds=Math.ceil((node.cool-now)/1000);const message=node.type==='tree'?`This tree regrows in ${seconds}s.`:node.type==='fish'?`The fishing spot is available again in ${seconds}s.`:`This ore regrows in ${seconds}s.`;send(ws,{type:'reject', message}); return; }
       p.lastGather = now;
       node.cool = now + REGROW[node.type];
       broadcast({type:'node', id:node.id, cool:node.cool, by:id, t:now});
@@ -126,6 +126,7 @@ wss.on('connection', ws => {
       const spellKey = String(m.spell || '');
       const spell = SPELLS[spellKey];
       if (!spell) return;
+      if (spell.heal && m.target != null) { send(ws,{type:'reject', message:`${spell.name} can only heal you.`}); return; }
       const now = Date.now();
       if (now-p.lastCast<spell.cooldown) return;
       let e = null;
