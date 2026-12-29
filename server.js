@@ -4,7 +4,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { REGROW, SLIME_RESPAWN, SLIME_MAX_HP, createWorld } = require('./world-state.js');
+const { REGROW, SLIME_RESPAWN, SLIME_MAX_HP, WEAPONS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
 
 const port = Number(process.env.PORT || 3001);
 const files = new Map([
@@ -34,7 +34,7 @@ const players = new Map();
 const world = createWorld();
 function send(ws, value) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value)); }
 function broadcast(value, except) { for (const p of players.values()) if (p.ws !== except) send(p.ws, value); }
-function publicPlayer(p) { return {id:p.id, name:p.name, x:p.x, y:p.y}; }
+function publicPlayer(p) { return {id:p.id, name:p.name, x:p.x, y:p.y, weapon:p.weapon}; }
 function inRange(p, target) { return Math.abs(p.x-target.x)+Math.abs(p.y-target.y) <= 3; }
 function worldSnapshot() {
   const now = Date.now();
@@ -50,7 +50,7 @@ server.on('upgrade', (req, socket, head) => {
 });
 wss.on('connection', ws => {
   const id = randomUUID();
-  const p = {id, name:'Traveler', x:9, y:13, ws, lastMove:0, lastGather:0, lastAttack:0};
+  const p = {id, name:'Traveler', x:9, y:13, weapon:'training', ws, lastMove:0, lastGather:0, lastAttack:0, lastAction:0, lastChat:0, lastBark:0};
   players.set(id,p);
   send(ws,{type:'welcome', id, players:[...players.values()].map(publicPlayer), ...worldSnapshot()});
   broadcast({type:'join', player:publicPlayer(p)}, ws);
@@ -58,7 +58,38 @@ wss.on('connection', ws => {
     let m; try { m=JSON.parse(data.toString()); } catch { return; }
     if (m.type === 'hello') {
       p.name=String(m.name || 'Traveler').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18) || 'Traveler';
+      if (WEAPONS.includes(m.weapon)) p.weapon = m.weapon;
       broadcast({type:'move', player:publicPlayer(p)}, ws);
+    }
+    if (m.type === 'weapon') {
+      if (WEAPONS.includes(m.weapon)) { p.weapon = m.weapon; broadcast({type:'move', player:publicPlayer(p)}); }
+    }
+    if (m.type === 'action') {
+      const kind = String(m.kind || '');
+      if (!ACTIONS.includes(kind)) return;
+      const now = Date.now();
+      if (now-p.lastAction<150) return;
+      p.lastAction = now;
+      const label = typeof m.label === 'string' ? m.label.replace(/[^+\dA-Za-z !]/g,'').slice(0,20) : '';
+      broadcast({type:'action', by:id, kind, label, x:p.x, y:p.y, t:now});
+    }
+    if (m.type === 'chat') {
+      const text = String(m.text || '').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,120);
+      if (!text) return;
+      const now = Date.now();
+      if (now-p.lastChat<400) return;
+      p.lastChat = now;
+      broadcast({type:'chat', by:id, name:p.name, text, t:now});
+    }
+    if (m.type === 'bark') {
+      const dog = DOGS.find(d => d.id === String(m.id || ''));
+      if (!dog) return;
+      const now = Date.now();
+      if (now-p.lastBark<350) return;
+      p.lastBark = now;
+      const barks = DOG_BARKS[dog.id] || ['Woof!'];
+      const text = barks[Math.floor(Math.random()*barks.length)];
+      broadcast({type:'bark', by:id, dog:dog.id, text, t:now});
     }
     if (m.type === 'move') {
       const now=Date.now(), x=Number(m.x), y=Number(m.y);

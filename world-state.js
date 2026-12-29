@@ -11,6 +11,18 @@
   const REGROW = {tree:20000, rock:20000, fish:3500};
   const SLIME_RESPAWN = 8500;
   const SLIME_MAX_HP = 35;
+  const WEAPONS = ['training','bronze','iron'];
+  const ACTIONS = ['tree','rock','fish','combat','heal','reward'];
+  const DOGS = [
+    {id:'louie', name:'Louie', coat:'white', x:11, y:12},
+    {id:'china', name:'China', coat:'lightBlack', x:7, y:12},
+    {id:'ripley', name:'Ripley', coat:'black', x:12, y:14}
+  ];
+  const DOG_BARKS = {
+    louie:['Woof!','Yip yip!'],
+    china:['Ruff!','Woof woof!'],
+    ripley:['Grr... woof!','Ruff!']
+  };
 
   function createWorld() {
     const nodes = new Map();
@@ -24,5 +36,5 @@
     return {nodes, enemies};
   }
 
-  return {TREES, ROCKS, FISH, SLIMES, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, createWorld};
+  return {TREES, ROCKS, FISH, SLIMES, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, WEAPONS, ACTIONS, DOGS, DOG_BARKS, createWorld};
 });

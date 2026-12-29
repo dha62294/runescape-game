@@ -9,9 +9,9 @@ const weaponInfo={training:{name:'Training sword',icon:'🗡️',bonus:0,price:0
 const quests=[{id:'wood',icon:'🪵',title:'The Lumberjack',desc:'Gather 5 oak logs from the grove.',need:5,reward:30},{id:'ore',icon:'⛏️',title:'Stone & Steel',desc:'Mine 4 iron ore from the eastern ridge.',need:4,reward:40},{id:'slime',icon:'⚔️',title:'A Slime Situation',desc:'Defeat 3 slimes in the wilds.',need:3,reward:55}];
 const initial=()=>({x:9,y:13,hp:100,coins:20,inv:{wood:0,ore:0,fish:0,potion:2},xp:{woodcutting:0,mining:0,fishing:0,combat:0},progress:{wood:0,ore:0,slime:0},claimed:[],kills:0,nodes:{},weapons:['training'],weapon:'training'});
 let state=initial();try{const s=JSON.parse(localStorage.getItem('embervale.save'));if(s&&s.inv&&s.xp)state={...initial(),...s,weapons:Array.isArray(s.weapons)?s.weapons:['training'],weapon:weaponInfo[s.weapon]?s.weapon:'training'}}catch{}
-let tab='inventory',target=null,path=[],actionTick=0,toastTimer=0,hover=null,keys=new Set(),last=0;
+let tab='inventory',target=null,path=[],actionTick=0,toastTimer=0,hover=null,hoverDog=null,keys=new Set(),last=0;
 const visual={x:state.x,y:state.y};
-const effects=[];let activeAction=null,previousFrame=Date.now();
+const effects=[];const peerActions=new Map();const speechBubbles=new Map();let activeAction=null,previousFrame=Date.now();
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 function burst(kind,x,y,label='',showAction=true){effects.push({kind,x,y,label,at:Date.now(),life:kind==='combat'?660:900});if(effects.length>45)effects.shift();if(showAction&&['tree','rock','fish','combat'].includes(kind))activeAction={kind,at:Date.now()}}
 const objects=[];const enemies=[];
@@ -25,8 +25,38 @@ const seedWorld=EmberWorldState.createWorld();
 for(const n of seedWorld.nodes.values())objects.push({type:n.type,x:n.x,y:n.y,id:n.id,cool:state.nodes?.[n.id]||0});
 for(const e of seedWorld.enemies)enemies.push({...e});
 objects.push({type:'trader',x:10,y:11,id:'trader:10:11',cool:0});
+const dogs=EmberWorldState.DOGS.map(d=>({...d}));
+const findDog=id=>dogs.find(d=>d.id===id);
+let audioCtx=null;
+function barkSound(coat){
+  try{
+    audioCtx||=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended')audioCtx.resume();
+    const base=coat==='white'?320:coat==='lightBlack'?245:195;
+    for(let i=0;i<2;i++){
+      const t=audioCtx.currentTime+i*.18,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+      osc.type='sawtooth';osc.frequency.setValueAtTime(base*1.25,t);osc.frequency.exponentialRampToValueAtTime(base*.62,t+.13);
+      gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.11,t+.02);gain.gain.exponentialRampToValueAtTime(.001,t+.15);
+      osc.connect(gain).connect(audioCtx.destination);osc.start(t);osc.stop(t+.16);
+    }
+  }catch{}
+}
+function showBark(dog,text,self){
+  speechBubbles.set('dog:'+dog.id,{name:dog.name,text,at:Date.now()});
+  effects.push({kind:'bark',x:dog.x,y:dog.y,label:'',at:Date.now(),life:700});
+  barkSound(dog.coat);
+  if(self)toast(`${dog.name} barks: ${text}`);
+}
+function barkDog(dog){
+  if(online())EmberWorld.bark(dog.id);
+  else{const list=EmberWorldState.DOG_BARKS[dog.id]||['Woof!'];showBark(dog,list[Math.floor(Math.random()*list.length)],true)}
+}
 const online=()=>EmberWorld.connected;
 const gameNow=()=>online()?EmberWorld.serverNow():Date.now();
+function worldAction(kind,label=''){
+  if(online())EmberWorld.action(kind,label);
+  else burst(kind==='reward'?'reward':'heal',state.x,state.y,label);
+}
 const findObject=id=>objects.find(o=>o.id===id);
 const findEnemy=id=>enemies.find(e=>e.id===id);
 const canvasPos=(ev)=>{const r=canvas.getBoundingClientRect();return {x:(ev.clientX-r.left)*canvas.width/r.width,y:(ev.clientY-r.top)*canvas.height/r.height}};
@@ -51,16 +81,27 @@ function interact(o,now){if(o.type==='trader'){tab='inventory';document.querySel
 function openShop(){renderPanel();const p=$('#panel-content');p.innerHTML=`<div class="eyebrow">OAKMEADOW VILLAGE</div><h2>The trader</h2><p class="subtext">A fair price for a brave explorer. Click the trader again to return here.</p>`+Object.entries(itemInfo).filter(([id])=>id!=='potion').map(([id,[icon,name]])=>`<div class="shop"><span>${icon} ${name}<small>Owned: ${state.inv[id]}</small></span><button data-sell="${id}">Sell · ◈ ${id==='ore'?12:id==='fish'?9:7}</button></div>`).join('')+`<div class="shop"><span>🧪 Health potion<small>Restores 40 health · Owned: ${state.inv.potion}</small></span><button data-buy="potion">Buy · ◈ 25</button></div>${['bronze','iron'].map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} damage</small></span><button data-buyweapon="${id}" ${state.weapons.includes(id)?'disabled':''}>${state.weapons.includes(id)?'Owned':`Buy · ◈ ${weaponInfo[id].price}`}</button></div>`).join('')}<div class="shop"><span>♥ Drink potion<small>Use one from your bag</small></span><button data-use="potion">Drink</button></div><div class="divider"></div><button class="primary" data-close-shop="1">Back to bag</button>`}
 function combatResult(e,damage,killed){burst('combat',e.x,e.y,'−'+damage);exp('combat',12);if(killed){state.kills++;state.progress.slime++;state.coins+=6;toast('Slime defeated! +6 coins');target=null}else{state.hp=Math.max(0,state.hp-7);toast(`You strike the slime! −7 health`);if(state.hp===0){state.hp=100;state.x=9;state.y=13;visual.x=9;visual.y=13;path=[];target=null;state.coins=Math.max(0,state.coins-10);toast('You fainted and woke up in Oakmeadow.')}}updateUI()}
 function attack(e,now){const t=gameNow();if(e.deadUntil>t)return;if(now-actionTick<750)return;actionTick=now;const damage=14+level(state.xp.combat)*2+weaponInfo[state.weapon].bonus;if(online()){EmberWorld.attack(e.id,damage);return}e.hp=Math.max(0,e.hp-damage);const killed=e.hp<=0;if(killed)e.deadUntil=t+EmberWorldState.SLIME_RESPAWN;e.hitAt=t;combatResult(e,damage,killed)}
-function clickWorld(ev){const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());target=obj||enemy||null;path=route(state,tile,target?1:0);if(target&&!path.length&&distance(state,target)<=1)doTarget(Date.now());else if(!path.length)toast('That way is blocked.')}
+function clickWorld(ev){const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;const dog=dogs.find(d=>d.x===tile.x&&d.y===tile.y);if(dog){barkDog(dog);return}const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());target=obj||enemy||null;path=route(state,tile,target?1:0);if(target&&!path.length&&distance(state,target)<=1)doTarget(Date.now());else if(!path.length)toast('That way is blocked.')}
 function doTarget(now){if(!target)return;if('type'in target)interact(target,now);else attack(target,now)}
 canvas.addEventListener('click',clickWorld);
-canvas.addEventListener('mousemove',ev=>{const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());hover=objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});canvas.addEventListener('mouseleave',()=>hover=null);
-window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){e.preventDefault();keys.add(k);path=[];target=null}else if(k==='h'){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);burst('heal',state.x,state.y,'+40 HP');toast('Health restored.');updateUI()}}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('mousemove',ev=>{const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());hoverDog=dogs.find(d=>d.x===tile.x&&d.y===tile.y)||null;hover=hoverDog?null:objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});canvas.addEventListener('mouseleave',()=>{hover=null;hoverDog=null});
+window.addEventListener('keydown',e=>{if(e.target?.tagName==='INPUT'||$('#name-dialog').open)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){e.preventDefault();keys.add(k);path=[];target=null}else if(k==='h'){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');updateUI()}}});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 document.querySelectorAll('[data-move]').forEach(b=>{const k={up:'w',left:'a',down:'s',right:'d'}[b.dataset.move];b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);path=[];target=null;b.setPointerCapture(e.pointerId)});b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointercancel',()=>keys.delete(k))});
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));renderPanel()}));
-$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;burst('reward',state.x,state.y,`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.sell){const id=b.dataset.sell;if(state.inv[id]){state.inv[id]--;state.coins+=id==='ore'?12:id==='fish'?9:7;toast('Sold '+itemInfo[id][1]+'.');openShop();save()}else toast('You have none to sell.')}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.buyweapon){const id=b.dataset.buyweapon,w=weaponInfo[id];if(w&&!state.weapons.includes(id)){if(state.coins>=w.price){state.coins-=w.price;state.weapons.push(id);state.weapon=id;toast(`Bought and equipped ${w.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.buy){if(state.coins>=25){state.coins-=25;state.inv.potion++;burst('reward',10,11,'Potion!');toast('Bought a health potion.');openShop();save()}else toast('Not enough coins.')}else if(b.dataset.use){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);burst('heal',state.x,state.y,'+40 HP');toast('Health restored.');openShop();save()}else toast(state.hp===100?'Already at full health.':'No potions left.')}else if(b.dataset.closeShop)renderPanel();$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
+$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;worldAction('reward',`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.sell){const id=b.dataset.sell;if(state.inv[id]){state.inv[id]--;state.coins+=id==='ore'?12:id==='fish'?9:7;toast('Sold '+itemInfo[id][1]+'.');openShop();save()}else toast('You have none to sell.')}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;EmberWorld.weapon(id);toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.buyweapon){const id=b.dataset.buyweapon,w=weaponInfo[id];if(w&&!state.weapons.includes(id)){if(state.coins>=w.price){state.coins-=w.price;state.weapons.push(id);state.weapon=id;EmberWorld.weapon(id);toast(`Bought and equipped ${w.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.buy){if(state.coins>=25){state.coins-=25;state.inv.potion++;worldAction('reward','Potion!');toast('Bought a health potion.');openShop();save()}else toast('Not enough coins.')}else if(b.dataset.use){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');openShop();save()}else toast(state.hp===100?'Already at full health.':'No potions left.')}else if(b.dataset.closeShop)renderPanel();$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
 $('#reset-button').addEventListener('click',()=>{if(confirm('Start a new adventure? This erases your saved progress.')){state=initial();visual.x=state.x;visual.y=state.y;effects.length=0;localStorage.removeItem('embervale.save');updateUI();toast('A new adventure begins.')}});
-const help=$('#help');$('#help-button').onclick=()=>help.showModal();$('#close-help').onclick=()=>help.close();$('#start-button').onclick=()=>help.close();if(!localStorage.getItem('embervale.welcomed')){setTimeout(()=>help.showModal(),350);localStorage.setItem('embervale.welcomed','1')}
+const help=$('#help'),nameDialog=$('#name-dialog');
+$('#help-button').onclick=()=>help.showModal();$('#close-help').onclick=()=>help.close();$('#start-button').onclick=()=>help.close();
+nameDialog.addEventListener('cancel',e=>e.preventDefault());
+$('#name-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const clean=$('#name-entry').value.replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,18);
+  if(!clean){$('#name-error').textContent='Please type a name using letters, numbers, spaces, _ or -.';return}
+  $('#name-entry').value=clean;EmberWorld.name=clean;
+  localStorage.setItem('embervale.welcomed','1');nameDialog.close();help.showModal();
+});
+if(!localStorage.getItem('embervale.playerName')){nameDialog.showModal();$('#name-entry').focus()}
+else if(!localStorage.getItem('embervale.welcomed')){setTimeout(()=>help.showModal(),350);localStorage.setItem('embervale.welcomed','1')}
 function render(now){
   if(!cw||!ch)return;
   const cam=camera(),worldNow=gameNow();
@@ -85,6 +126,13 @@ function render(now){
     else if(o.type==='fish')EmberArt.fish(ctx,x,y,now);
   }
   EmberArt.person(ctx,10*T-cam.x,11*T-cam.y,true,now);
+  for(const d of dogs){
+    const x=d.x*T-cam.x,y=d.y*T-cam.y;
+    if(x<-T||x>cw||y<-T||y>ch)continue;
+    EmberArt.dog(ctx,x,y,d.coat,now);
+    ctx.fillStyle='#f2dfad';ctx.font='bold 9px DM Sans, sans-serif';ctx.textAlign='center';
+    ctx.fillText(d.name,x+24,y+48);ctx.textAlign='start';
+  }
   for(const e of enemies){
     if(e.deadUntil>worldNow)continue;
     const x=e.x*T-cam.x,y=e.y*T-cam.y;
@@ -96,10 +144,20 @@ function render(now){
     if(px<-T||px>cw||py<-T||py>ch)continue;
     ctx.fillStyle='#b8e3df';ctx.font='bold 11px DM Sans, sans-serif';ctx.textAlign='center';
     ctx.fillText(peer.name,px+24,py-17);ctx.textAlign='start';
-    EmberArt.person(ctx,px,py,false,now,{remote:true,moving:Math.abs(peer.visualX-peer.x)+Math.abs(peer.visualY-peer.y)>.03});
+    const act=peerActions.get(peer.id),action=act&&now-act.at<700?act:null;
+    if(act&&now-act.at>=700)peerActions.delete(peer.id);
+    EmberArt.person(ctx,px,py,false,now,{remote:true,moving:Math.abs(peer.visualX-peer.x)+Math.abs(peer.visualY-peer.y)>.03,action,weapon:peer.weapon});
   }
   EmberArt.person(ctx,visual.x*T-cam.x,visual.y*T-cam.y,false,now,{moving:Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.03,action:activeAction,weapon:state.weapon});
   drawEffects(now,cam);
+  drawSpeech(now,cam);
+  if(hoverDog){
+    const x=hoverDog.x*T-cam.x,y=hoverDog.y*T-cam.y,label=`Pet ${hoverDog.name}`;
+    ctx.strokeStyle='#f1d88d';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,T-4,T-4);
+    ctx.font='bold 12px DM Sans, sans-serif';const width=ctx.measureText(label).width+16;
+    ctx.fillStyle='#14221eec';ctx.fillRect(x+24-width/2,y-23,width,20);
+    ctx.fillStyle='#f6e6b7';ctx.fillText(label,x+32-width/2,y-9);
+  }
   if(hover){
     const x=hover.x*T-cam.x,y=hover.y*T-cam.y;
     ctx.strokeStyle='#f1d88d';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,T-4,T-4);
@@ -120,6 +178,9 @@ function drawEffects(now,cam){
       ctx.strokeStyle='#fff3c2';ctx.lineWidth=4*(1-p)+1;ctx.beginPath();ctx.arc(x,y,6+p*25,-1.2,.7);ctx.stroke();
     }else if(e.kind==='fish'){
       ctx.strokeStyle='#c4f3e6';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y+9,4+p*25,2+p*9,0,0,Math.PI*2);ctx.stroke();
+    }else if(e.kind==='bark'){
+      ctx.strokeStyle='#ffe1a2';ctx.lineWidth=2.5*(1-p)+.5;
+      for(let j=-1;j<=1;j++){const a=-Math.PI/2+j*.55;ctx.beginPath();ctx.moveTo(x+Math.cos(a)*(12+p*12),y-8+Math.sin(a)*(12+p*12));ctx.lineTo(x+Math.cos(a)*(19+p*17),y-8+Math.sin(a)*(19+p*17));ctx.stroke()}
     }else{
       const colors=e.kind==='tree'?['#b8d27e','#ddc38a','#78a663']:e.kind==='heal'?['#9ce7c0','#d8f7db','#6fc29e']:e.kind==='reward'?['#f6df8b','#fff1b9','#d5a95d']:['#e0c584','#b6cfca','#8bada9'];
       for(let j=0;j<8;j++){
@@ -131,21 +192,62 @@ function drawEffects(now,cam){
     ctx.restore();
   }
 }
+function drawSpeech(now,cam){
+  for(const [id,b] of speechBubbles){
+    if(now-b.at>5500){speechBubbles.delete(id);continue}
+    const isDog=id.startsWith('dog:');
+    let gx,gy;
+    if(isDog){const d=findDog(id.slice(4));if(!d){speechBubbles.delete(id);continue}gx=d.x;gy=d.y}
+    else{
+      const peer=id==='self'?null:EmberWorld.list().find(p=>p.id===id);
+      if(id!=='self'&&!peer){speechBubbles.delete(id);continue}
+      gx=peer?peer.visualX:visual.x;gy=peer?peer.visualY:visual.y;
+    }
+    const px=gx*T-cam.x+24,py=gy*T-cam.y-(isDog?10:34);
+    if(px<-180||px>cw+180||py<-50||py>ch+50)continue;
+    const text=b.text.length>30?b.text.slice(0,29)+'…':b.text;
+    ctx.font='12px DM Sans, sans-serif';const width=Math.max(80,Math.min(220,ctx.measureText(text).width+18)),height=38;
+    ctx.fillStyle='#14221ef0';ctx.fillRect(px-width/2,py-height,width,height);
+    ctx.strokeStyle='#d5ba7399';ctx.lineWidth=1;ctx.strokeRect(px-width/2+0.5,py-height+0.5,width-1,height-1);
+    ctx.textAlign='center';ctx.fillStyle='#e7c987';ctx.font='bold 10px DM Sans, sans-serif';ctx.fillText(b.name,px,py-height+13);
+    ctx.fillStyle='#f3efdd';ctx.font='12px DM Sans, sans-serif';ctx.fillText(text,px,py-height+29);ctx.textAlign='start';
+  }
+}
+function addChat(name,text,by){
+  const log=$('#chat-log'),line=document.createElement('div');
+  line.className='chat-line';
+  const b=document.createElement('b'),s=document.createElement('span');
+  b.textContent=name;s.textContent=text;line.append(b,s);log.append(line);
+  while(log.childElementCount>30)log.firstElementChild.remove();
+  log.scrollTop=log.scrollHeight;
+  speechBubbles.set(by,{name,text,at:Date.now()});
+}
+$('#chat-form').addEventListener('submit',e=>{
+  e.preventDefault();const input=$('#chat-input'),text=input.value.trim().slice(0,120);
+  if(!text)return;input.value='';
+  if(online())EmberWorld.chat(text);
+  else addChat('You',text,'self');
+});
 function frame(){const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&distance(state,target)<=1&&!('type' in target)){doTarget(now)}}if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}render(now);requestAnimationFrame(frame)}
 const worldDialog=$('#world-dialog');
 $('#world-button').addEventListener('click',()=>{$('#player-name').value=EmberWorld.name;$('#world-url').value=localStorage.getItem('embervale.worldUrl')||(!location.hostname.endsWith('github.io')?location.origin:'');$('#world-message').textContent=EmberWorld.status;worldDialog.showModal()});
 $('#close-world').addEventListener('click',()=>worldDialog.close());
 $('#connect-world').addEventListener('click',()=>{EmberWorld.name=$('#player-name').value;EmberWorld.connect($('#world-url').value.trim());$('#world-message').textContent=EmberWorld.status});
 $('#disconnect-world').addEventListener('click',()=>{EmberWorld.disconnect();$('#world-message').textContent='Playing solo.'});
-function applyWorldSnapshot(m){const t=EmberWorld.serverNow();for(const [id,cool] of Object.entries(m.nodes||{})){const o=findObject(id);if(o){o.cool=cool;state.nodes[id]=cool}}for(const se of m.enemies||[]){const e=findEnemy(se.id);if(e){e.hp=se.hp;e.deadUntil=se.deadUntil||0;e.hitAt=0}}}
-function applyNodeUpdate(m){const o=findObject(m.id);if(!o)return;if(m.by===EmberWorld.selfId){gatherReward(o,m.cool)}else{o.cool=m.cool;state.nodes[m.id]=m.cool;burst(o.type,o.x,o.y,'',false)}}
-function applyEnemyUpdate(m){const e=findEnemy(m.id);if(!e)return;e.hp=m.hp;e.deadUntil=m.deadUntil||0;if(m.by){e.hitAt=m.t;if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed));else burst('combat',e.x,e.y,'',false)}}
+function applyWorldSnapshot(m){const active=m.nodes||{};for(const o of objects){if(o.type==='trader')continue;if(active[o.id]){o.cool=active[o.id];state.nodes[o.id]=active[o.id]}else{o.cool=0;delete state.nodes[o.id]}}for(const se of m.enemies||[]){const e=findEnemy(se.id);if(e){e.hp=se.hp;e.deadUntil=se.deadUntil||0;e.hitAt=0}}}
+function applyNodeUpdate(m){const o=findObject(m.id);if(!o)return;if(m.by===EmberWorld.selfId){gatherReward(o,m.cool)}else{o.cool=m.cool;state.nodes[m.id]=m.cool;burst(o.type,o.x,o.y,'',false);peerActions.set(m.by,{kind:o.type,at:Date.now()})}}
+function applyEnemyUpdate(m){const e=findEnemy(m.id);if(!e)return;e.hp=m.hp;e.deadUntil=m.deadUntil||0;if(m.by){e.hitAt=m.t;if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed));else{burst('combat',e.x,e.y,'',false);peerActions.set(m.by,{kind:'combat',at:Date.now()})}}}
+function applyAction(m){const self=m.by===EmberWorld.selfId;if(m.kind==='heal')burst('heal',m.x,m.y,m.label||'+40 HP',self);else if(m.kind==='reward')burst('reward',m.x,m.y,m.label||'',self);if(!self&&EmberWorldState.ACTIONS.includes(m.kind))peerActions.set(m.by,{kind:m.kind,at:Date.now()})}
 EmberWorld.init({
   position:()=>({x:state.x,y:state.y}),
+  getWeapon:()=>state.weapon,
   onStatus:({status,count})=>{$('#online-status').textContent=status==='Online'?`${count} ONLINE`:status.toUpperCase();$('#world-button').classList.toggle('online',status==='Online');$('#world-message').textContent=status},
   onWorld:applyWorldSnapshot,
   onNode:applyNodeUpdate,
   onEnemy:applyEnemyUpdate,
+  onAction:applyAction,
+  onChat:m=>addChat(m.name,m.text,m.by===EmberWorld.selfId?'self':m.by),
+  onBark:m=>{const d=findDog(m.dog);if(d)showBark(d,m.text,m.by===EmberWorld.selfId)},
   onReject:m=>{toast(m.message||'That action is not available.');target=null}
 });
 updateUI();requestAnimationFrame(frame);
