@@ -249,6 +249,7 @@ function checkBuildingEntry(){
   const key=b.type+':'+state.x+':'+state.y;
   if(!entryPrimed){entryPrimed=true;lastFrontKey=key;return}
   if(lastFrontKey===key||path.length)return;
+  if(Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.2)return;
   if(document.querySelector('dialog[open]'))return;
   lastFrontKey=key;enterBuilding(b);
 }
