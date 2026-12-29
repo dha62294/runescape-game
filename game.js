@@ -16,6 +16,7 @@ const visual={x:state.x,y:state.y};
 const effects=[];const peerActions=new Map();const speechBubbles=new Map();let activeAction=null,previousFrame=Date.now();
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 const isTouch=()=>Boolean(window.matchMedia?.('(pointer: coarse)').matches||(window.innerWidth||0)<=560);
+const mapZoom=()=>isTouch()?0.72:1;
 function burst(kind,x,y,label='',showAction=true){effects.push({kind,x,y,label,at:Date.now(),life:kind==='combat'?660:900});if(effects.length>45)effects.shift();if(showAction&&['tree','rock','fish','combat','magic'].includes(kind))activeAction={kind,at:Date.now()}}
 const objects=[];const enemies=[];
 const rand=(x,y)=>{let v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v)};
@@ -81,7 +82,7 @@ const findObject=id=>objects.find(o=>o.id===id);
 const findEnemy=id=>enemies.find(e=>e.id===id);
 const canvasPos=(ev)=>{const r=canvas.getBoundingClientRect();return {x:(ev.clientX-r.left)*canvas.width/r.width,y:(ev.clientY-r.top)*canvas.height/r.height}};
 let dpr=1,cw=0,ch=0,lastSentX=state.x,lastSentY=state.y,lastSentAt=0;
-function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);cw=r.width;ch=r.height;canvas.width=Math.round(cw*dpr);canvas.height=Math.round(ch*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+function resize(){const r=canvas.getBoundingClientRect(),zoom=mapZoom();dpr=Math.min(devicePixelRatio||1,2);cw=r.width/zoom;ch=r.height/zoom;canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(dpr*zoom,0,0,dpr*zoom,0,0)}
 new ResizeObserver(resize).observe(canvas);
 function camera(){return {x:Math.max(0,Math.min(W*T-cw,(visual.x+.5)*T-cw/2)),y:Math.max(0,Math.min(H*T-ch,(visual.y+.5)*T-ch/2))}}
 const at=(x,y,c)=>({x:Math.floor((x+c.x)/T),y:Math.floor((y+c.y)/T)});
@@ -128,7 +129,7 @@ function castSpell(id,chosen=null){
 function spellReach(t){return t&&isEnemy(t)&&state.armed?(SPELLS[state.spell].range||5):1}
 function clickWorld(ev){
   hover=null;hoverDog=null;
-  const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;
+  const pos=canvasPos(ev),scale=dpr*mapZoom(),tile=at(pos.x/scale,pos.y/scale,camera());if(tile.x<0||tile.y<0||tile.x>=W||tile.y>=H)return;
   const dog=dogs.find(d=>d.x===tile.x&&d.y===tile.y);if(dog){barkDog(dog);return}
   const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());
   target=obj||enemy||null;
@@ -139,7 +140,7 @@ function clickWorld(ev){
 }
 function doTarget(now){if(!target)return;if(isObject(target))interact(target,now);else if(state.armed)castSpell(state.spell,target);else attack(target,now)}
 canvas.addEventListener('click',clickWorld);
-canvas.addEventListener('pointermove',ev=>{if(ev.pointerType&&ev.pointerType!=='mouse'){hover=null;hoverDog=null;return}const pos=canvasPos(ev),tile=at(pos.x/dpr,pos.y/dpr,camera());hoverDog=dogs.find(d=>d.x===tile.x&&d.y===tile.y)||null;hover=hoverDog?null:objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});
+canvas.addEventListener('pointermove',ev=>{if(ev.pointerType&&ev.pointerType!=='mouse'){hover=null;hoverDog=null;return}const pos=canvasPos(ev),scale=dpr*mapZoom(),tile=at(pos.x/scale,pos.y/scale,camera());hoverDog=dogs.find(d=>d.x===tile.x&&d.y===tile.y)||null;hover=hoverDog?null:objects.find(o=>o.x===tile.x&&o.y===tile.y)||enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow())||null});
 canvas.addEventListener('pointerleave',()=>{hover=null;hoverDog=null});
 window.addEventListener('keydown',e=>{if(e.target?.tagName==='INPUT'||$('#name-dialog').open)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].includes(k)){e.preventDefault();keys.add(k);path=[];target=null}else if(['1','2','3'].includes(k)){const id=SPELL_KEYS[Number(k)-1];castSpell(id,nearestEnemy(SPELLS[id].range||6))}else if(k==='q'){state.armed=!state.armed;toast(state.armed?`${SPELLS[state.spell].name} armed.`:'Sword & tool mode.');renderPanel();save()}else if(k==='h'){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');updateUI()}}});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
