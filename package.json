@@ -1,0 +1,15 @@
+{
+  "name": "embervale-world",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Realtime player presence for Embervale",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

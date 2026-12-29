@@ -28,7 +28,7 @@ function add(type,x,y){const id=`${type}:${x}:${y}`;objects.push({type,x,y,id,co
 add('trader',10,11);
 [[19,15],[23,11],[25,18],[31,14],[17,19]].forEach((p,i)=>enemies.push({x:p[0],y:p[1],home:p,hp:35,max:35,id:i,deadUntil:0,hitAt:0}));
 const canvasPos=(ev)=>{const r=canvas.getBoundingClientRect();return {x:(ev.clientX-r.left)*canvas.width/r.width,y:(ev.clientY-r.top)*canvas.height/r.height}};
-let dpr=1,cw=0,ch=0;
+let dpr=1,cw=0,ch=0,lastSentX=state.x,lastSentY=state.y,lastSentAt=0;
 function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);cw=r.width;ch=r.height;canvas.width=Math.round(cw*dpr);canvas.height=Math.round(ch*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
 new ResizeObserver(resize).observe(canvas);
 function camera(){return {x:Math.max(0,Math.min(W*T-cw,(visual.x+.5)*T-cw/2)),y:Math.max(0,Math.min(H*T-ch,(visual.y+.5)*T-ch/2))}}
@@ -86,6 +86,14 @@ function render(now){
     const x=e.x*T-cam.x,y=e.y*T-cam.y;
     if(x>-T&&x<cw&&y>-T&&y<ch)EmberArt.slime(ctx,x,y,e,now);
   }
+  for(const peer of EmberWorld.list()){
+    peer.visualX+=(peer.x-peer.visualX)*.2;peer.visualY+=(peer.y-peer.visualY)*.2;
+    const px=peer.visualX*T-cam.x,py=peer.visualY*T-cam.y;
+    if(px<-T||px>cw||py<-T||py>ch)continue;
+    ctx.fillStyle='#b8e3df';ctx.font='bold 11px DM Sans, sans-serif';ctx.textAlign='center';
+    ctx.fillText(peer.name,px+24,py-17);ctx.textAlign='start';
+    EmberArt.person(ctx,px,py,false,now,{remote:true,moving:Math.abs(peer.visualX-peer.x)+Math.abs(peer.visualY-peer.y)>.03});
+  }
   EmberArt.person(ctx,visual.x*T-cam.x,visual.y*T-cam.y,false,now,{moving:Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.03,action:activeAction,weapon:state.weapon});
   drawEffects(now,cam);
   if(hover){
@@ -119,6 +127,12 @@ function drawEffects(now,cam){
     ctx.restore();
   }
 }
-function frame(){const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&distance(state,target)<=1&&!('type' in target)){doTarget(now)}}render(now);requestAnimationFrame(frame)}
+function frame(){const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&distance(state,target)<=1&&!('type' in target)){doTarget(now)}}if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}render(now);requestAnimationFrame(frame)}
+const worldDialog=$('#world-dialog');
+$('#world-button').addEventListener('click',()=>{$('#player-name').value=EmberWorld.name;$('#world-url').value=localStorage.getItem('embervale.worldUrl')||(!location.hostname.endsWith('github.io')?location.origin:'');$('#world-message').textContent=EmberWorld.status;worldDialog.showModal()});
+$('#close-world').addEventListener('click',()=>worldDialog.close());
+$('#connect-world').addEventListener('click',()=>{EmberWorld.name=$('#player-name').value;EmberWorld.connect($('#world-url').value.trim());$('#world-message').textContent=EmberWorld.status});
+$('#disconnect-world').addEventListener('click',()=>{EmberWorld.disconnect();$('#world-message').textContent='Playing solo.'});
+EmberWorld.init({position:()=>({x:state.x,y:state.y}),onStatus:({status,count})=>{$('#online-status').textContent=status==='Online'?`${count} ONLINE`:status.toUpperCase();$('#world-button').classList.toggle('online',status==='Online');$('#world-message').textContent=status}});
 updateUI();requestAnimationFrame(frame);
 })();

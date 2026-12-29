@@ -134,8 +134,8 @@ const EmberArt = (() => {
     const step=walking?Math.sin(now/95)*3:0;
     ellipse(c,x+24,y+42,15,5,'#10251e99');
     c.fillStyle='#493929';c.fillRect(x+16+step,y+32+bob,7,10);c.fillRect(x+27-step,y+32+bob,7,10);
-    c.fillStyle=trader?'#704a39':'#214e62';c.fillRect(x+13,y+19+bob,23,17);
-    poly(c,[[x+16,y+20+bob],[x+31,y+20+bob],[x+35,y+34+bob],[x+14,y+34+bob]],trader?'#b08a56':'#41829a');
+    c.fillStyle=trader?'#704a39':pose.remote?'#603d73':'#214e62';c.fillRect(x+13,y+19+bob,23,17);
+    poly(c,[[x+16,y+20+bob],[x+31,y+20+bob],[x+35,y+34+bob],[x+14,y+34+bob]],trader?'#b08a56':pose.remote?'#9c72ad':'#41829a');
     c.fillStyle='#d4a778';c.fillRect(x+9-step*.5,y+23+bob,5,12);c.fillRect(x+36+step*.5,y+23+bob,5,12);
     ellipse(c,x+24,y+14+bob,10,10,'#e5b987');
     if(trader){poly(c,[[x+11,y+11],[x+38,y+11],[x+33,y+1],[x+17,y+1]],'#44382f');c.fillStyle='#dbb869';c.fillRect(x+16,y+8,18,2)}

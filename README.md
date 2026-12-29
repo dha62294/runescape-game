@@ -13,3 +13,15 @@ Use WASD, arrow keys, map clicks, or the touch controls to move. Click a tree, r
 The repository includes `.github/workflows/pages.yml`, which publishes the static site on pushes to `main`. In GitHub repository settings, open **Pages** and choose **GitHub Actions** as the build and deployment source. The game will appear at `https://dha62294.github.io/runescape-game/` once the deployment completes.
 
 There are no build dependencies or credentials. The Google Font is optional; the game remains playable if it cannot load.
+
+## Shared world on Render
+
+`server.js` hosts the game and broadcasts player names and positions over WebSockets. Open the **Render deployment URL** to play with other people on the same server. The world panel (🌐) shows connection status and player count. The server handles presence only: inventory, quests, gathering, and combat remain local to each browser.
+
+To deploy:
+
+1. Sign in to Render and create a **Blueprint** from this GitHub repository. Render reads `render.yaml` and creates the `embervale-world` Node web service on its free plan. Review the plan and service settings before confirming.
+2. Wait for the Render health check to pass, then open the service URL. Share that URL with other players.
+3. To use the GitHub Pages version instead, open its 🌐 world panel and enter the Render service URL. The game saves that address in the browser and reconnects automatically.
+
+No keys or environment variables are required. Render free services can take time to wake after inactivity. A server restart briefly disconnects players; their local progress is unaffected. Run the shared world locally with `npm ci`, `npm start`, then open `http://localhost:3001/` in two browser windows. `PORT` can override the port.
