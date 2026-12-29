@@ -4,18 +4,30 @@ const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d');
 const $=s=>document.querySelector(s);
 const W=38,H=28,T=48;
 const {ENEMY_TYPES,SPELLS,SPELL_KEYS,MAX_MANA,HAIR_STYLES,HAIR_COLORS,ARMORS}=EmberWorldState;
-const itemInfo={wood:['🪵','Oak log'],ore:['🪨','Iron ore'],fish:['🐟','Fresh fish'],potion:['🧪','Health potion']};
+const itemInfo={wood:['🪵','Oak log'],ore:['🪨','Iron ore'],fish:['🐟','Fresh fish'],potion:['🧪','Health potion'],bread:['🍞','Bread'],cheese:['🧀','Cheese'],stew:['🍲','Hearty stew']};
+const foodInfo={bread:{heal:15,price:8},cheese:{heal:25,price:14},stew:{heal:45,price:30}};
+const sellPrices={wood:7,ore:12,fish:9};
+const BUILDINGS=[
+  {type:'sell',name:'Sell shop',x:3,y:10},
+  {type:'armor',name:'Armor shop',x:7,y:10},
+  {type:'barber',name:'Barber shop',x:12,y:10},
+  {type:'food',name:'Food shop',x:16,y:10}
+];
+const buildingAtTile=(x,y)=>BUILDINGS.find(b=>x>=b.x&&x<=b.x+1&&y>=b.y&&y<=b.y+1);
+const buildingFronts=b=>[{x:b.x,y:b.y+2},{x:b.x+1,y:b.y+2}];
+const entranceAt=(x,y)=>BUILDINGS.find(b=>buildingFronts(b).some(t=>t.x===x&&t.y===y));
 const skillNames={woodcutting:'Woodcutting',mining:'Mining',fishing:'Fishing',combat:'Combat',magic:'Magic'};
 const skillIcons={woodcutting:'🪓',mining:'⛏️',fishing:'🎣',combat:'⚔️',magic:'✨'};
 const weaponInfo={training:{name:'Training sword',icon:'🗡️',bonus:0,price:0},bronze:{name:'Bronze sword',icon:'⚔️',bonus:5,price:45},iron:{name:'Iron sword',icon:'⚔️',bonus:10,price:95}};
 const quests=[{id:'wood',icon:'🪵',title:'The Lumberjack',desc:'Gather 5 oak logs from the grove.',need:5,reward:30},{id:'ore',icon:'⛏️',title:'Stone & Steel',desc:'Mine 4 iron ore from the eastern ridge.',need:4,reward:40},{id:'slime',icon:'⚔️',title:'A Slime Situation',desc:'Defeat 3 slimes in the wilds.',need:3,reward:55},{id:'goblin',icon:'👹',title:'Goblin Trouble',desc:'Defeat 3 goblins in the wildlands.',need:3,reward:65},{id:'magic',icon:'✨',title:'Arcane Awakening',desc:'Cast 6 spells with your magic.',need:6,reward:50}];
-const initial=()=>({x:9,y:13,hp:100,mp:MAX_MANA,coins:20,inv:{wood:0,ore:0,fish:0,potion:2},xp:{woodcutting:0,mining:0,fishing:0,combat:0,magic:0},progress:{wood:0,ore:0,slime:0,goblin:0,magic:0},claimed:[],kills:0,nodes:{},weapons:['training'],weapon:'training',armors:['cloth'],armor:'cloth',hairStyle:'short',hairColor:'brown',spell:'firebolt',armed:false,savedAt:0});
-function hydrateState(s){if(!s||!s.inv||!s.xp)return initial();const next={...initial(),...s,xp:{...initial().xp,...s.xp},progress:{...initial().progress,...s.progress},weapons:Array.isArray(s.weapons)?s.weapons:['training'],weapon:weaponInfo[s.weapon]?s.weapon:'training',armors:Array.isArray(s.armors)?[...new Set(['cloth',...s.armors.filter(id=>ARMORS[id])])]:['cloth'],armor:ARMORS[s.armor]?s.armor:'cloth',hairStyle:HAIR_STYLES[s.hairStyle]?s.hairStyle:'short',hairColor:HAIR_COLORS[s.hairColor]?s.hairColor:'brown',spell:SPELLS[s.spell]?s.spell:'firebolt',mp:Math.max(0,Math.min(MAX_MANA,Number(s.mp??MAX_MANA)||0)),savedAt:Number(s.savedAt)||0};if(!next.armors.includes(next.armor))next.armors.push(next.armor);if(next.armed&&SPELLS[next.spell]?.heal)next.armed=false;return next}
+const initial=()=>({x:9,y:13,hp:100,mp:MAX_MANA,coins:20,inv:{wood:0,ore:0,fish:0,potion:2,bread:1,cheese:0,stew:0},xp:{woodcutting:0,mining:0,fishing:0,combat:0,magic:0},progress:{wood:0,ore:0,slime:0,goblin:0,magic:0},claimed:[],kills:0,nodes:{},weapons:['training'],weapon:'training',armors:['cloth'],armor:'cloth',hairStyle:'short',hairColor:'brown',spell:'firebolt',armed:false,savedAt:0});
+function hydrateState(s){if(!s||!s.inv||!s.xp)return initial();const next={...initial(),...s,inv:{...initial().inv,...s.inv},xp:{...initial().xp,...s.xp},progress:{...initial().progress,...s.progress},weapons:Array.isArray(s.weapons)?s.weapons:['training'],weapon:weaponInfo[s.weapon]?s.weapon:'training',armors:Array.isArray(s.armors)?[...new Set(['cloth',...s.armors.filter(id=>ARMORS[id])])]:['cloth'],armor:ARMORS[s.armor]?s.armor:'cloth',hairStyle:HAIR_STYLES[s.hairStyle]?s.hairStyle:'short',hairColor:HAIR_COLORS[s.hairColor]?s.hairColor:'brown',spell:SPELLS[s.spell]?s.spell:'firebolt',mp:Math.max(0,Math.min(MAX_MANA,Number(s.mp??MAX_MANA)||0)),savedAt:Number(s.savedAt)||0};if(!next.armors.includes(next.armor))next.armors.push(next.armor);if(next.armed&&SPELLS[next.spell]?.heal)next.armed=false;return next}
 const playerKey=(()=>{let k=localStorage.getItem('embervale.playerKey');if(!k){k=typeof crypto.randomUUID==='function'?crypto.randomUUID():'p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);localStorage.setItem('embervale.playerKey',k)}return k})();
 let currentAccount=null;
 let authLocked=true;
 const localSaveKey=()=>currentAccount?'embervale.save.account.'+currentAccount.id:'embervale.save';
 let state=initial();try{state=hydrateState(JSON.parse(localStorage.getItem(localSaveKey())))}catch{}
+let lastFrontKey=null,entryPrimed=false;
 let tab='inventory',target=null,path=[],actionTick=0,lastCastAt=0,toastTimer=0,hover=null,hoverDog=null,hoverPeer=null,followingPlayerId=null,followingPlayerName='',keys=new Set(),last=0,lastMana=Date.now(),lastSave=Date.now();
 const visual={x:state.x,y:state.y};
 const effects=[];const peerActions=new Map();const speechBubbles=new Map();let activeAction=null,previousFrame=Date.now();
@@ -23,21 +35,20 @@ const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 const isTouch=()=>Boolean(window.matchMedia?.('(pointer: coarse)').matches||(window.innerWidth||0)<=560);
 const mapZoom=()=>isTouch()?0.72:1;
 function burst(kind,x,y,label='',showAction=true){effects.push({kind,x,y,label,at:Date.now(),life:kind==='combat'?660:900});if(effects.length>45)effects.shift();if(showAction&&['tree','rock','fish','combat','magic'].includes(kind))activeAction={kind,at:Date.now()}}
-function showPlayerHealth(){if(state.hp>0)effects.push({kind:'health',x:visual.x,y:visual.y,label:`${state.hp} / 100 HP`,at:Date.now(),life:1000})}
+let lastHurtAt=0;
+function showPlayerHealth(){lastHurtAt=Date.now()}
 const objects=[];const enemies=[];
 const rand=(x,y)=>{let v=Math.sin(x*127.1+y*311.7)*43758.5453;return v-Math.floor(v)};
 const road=(x,y)=>Math.abs(y-13)<=1||Math.abs(x-9)<=1&&y>=8&&y<=20;
 const pond=(x,y)=>((x-5)**2/15+(y-21)**2/9)<1;
 const mountain=(x,y)=>x>27&&y<12&&rand(x,y)>.19;
-const blocked=(x,y)=>x<1||y<1||x>=W-1||y>=H-1||pond(x,y)||objects.some(o=>o.x===x&&o.y===y&&o.type!=='fish');
+const blocked=(x,y)=>x<1||y<1||x>=W-1||y>=H-1||pond(x,y)||Boolean(buildingAtTile(x,y))||objects.some(o=>o.x===x&&o.y===y&&o.type!=='fish');
 const isObject=o=>'cool' in o;
 const isEnemy=e=>'deadUntil' in e;
 // Shared landmarks and resource clusters come from world-state.js so client and server agree.
 const seedWorld=EmberWorldState.createWorld();
 for(const n of seedWorld.nodes.values())objects.push({type:n.type,x:n.x,y:n.y,id:n.id,cool:state.nodes?.[n.id]||0});
 for(const e of seedWorld.enemies)enemies.push({...e});
-objects.push({type:'trader',x:10,y:11,id:'trader:10:11',cool:0});
-objects.push({type:'barber',x:13,y:12,id:'barber:13:12',cool:0});
 const dogs=EmberWorldState.DOGS.map(d=>({...d}));
 const findDog=id=>dogs.find(d=>d.id===id);
 let audioCtx=null;
@@ -140,7 +151,7 @@ async function loadCloudProgress(preferRemote=false){
     const remoteAt=Math.max(Number(data.save?.savedAt)||0,Date.parse(data.updatedAt||'')||0);
     const localAt=Number(state.savedAt)||0;
     if(data.save&&(preferRemote||remoteAt>=localAt)){
-      state=hydrateState(data.save);visual.x=state.x;visual.y=state.y;target=null;path=[];stopFollowing();
+      state=hydrateState(data.save);visual.x=state.x;visual.y=state.y;target=null;path=[];stopFollowing();entryPrimed=false;lastFrontKey=null;
       cloudReady=true;updateUI();
       if(online()){EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);EmberWorld.weapon(state.weapon)}
       setSaveStatus('Progress loaded from Supabase');
@@ -158,6 +169,7 @@ async function accountChanged(account){
   currentAccount=account;authLocked=false;document.body.classList.remove('auth-locked');
   const cached=localStorage.getItem(localSaveKey());
   if(cached){try{state=hydrateState(JSON.parse(cached));visual.x=state.x;visual.y=state.y;target=null;path=[];stopFollowing()}catch{}}
+  else{state=initial();visual.x=state.x;visual.y=state.y;target=null;path=[];stopFollowing();effects.length=0}
   const username=account.username;
   localStorage.setItem('embervale.playerName',username);localStorage.setItem('embervale.welcomed','1');
   EmberWorld.name=username;
@@ -182,16 +194,64 @@ function updateManaUI(){$('#mana-text').textContent=`${Math.floor(state.mp)} / $
 function updateUI(){let lvl=level(Object.values(state.xp).reduce((a,b)=>a+b,0));$('#level').textContent=lvl;$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%';updateManaUI();$('#day').textContent=`Day ${1+Math.floor((Date.now()-started)/180000)}`;$('#location').textContent=state.x>27&&state.y<13?'Iron Ridge':state.y>17&&state.x<11?'Stillwater Pond':state.x<15?'Oakmeadow':'The Wildlands';renderPanel();save()}
 const started=Date.now();
 function drawHeroPreview(){const cv=document.querySelector('#hero-preview');if(!cv)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);c.save();c.setTransform(2.5,0,0,2.5,0,0);EmberArt.person(c,4,3,false,Date.now(),{preview:true,hairStyle:state.hairStyle,hairColor:HAIR_COLORS[state.hairColor].hex,armor:state.armor});c.restore()}
-function renderPanel(){const p=$('#panel-content');if(tab==='inventory'){const slots=Object.entries(itemInfo).map(([id,[icon,name]])=>`<div class="slot ${state.inv[id]?'':'empty'}" title="${name}"><span class="slot-icon">${icon}</span><span class="slot-name">${name}</span>${state.inv[id]?`<span class="slot-count">${state.inv[id]}</span>`:''}</div>`).join('')+Array.from({length:8},()=>'<div class="slot empty"></div>').join('');p.innerHTML=`<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div><div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Visit the barber shop in Oakmeadow to change your hair style and color.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce?`reduces damage by ${ARMORS[state.armor].reduce}`:'no damage reduction'})</p>${state.weapons.map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon===id?'disabled':''}>${state.weapon===id?'Equipped':'Equip'}</button></div>`).join('')}${state.armors.map(id=>`<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor===id?'disabled':''}>${state.armor===id?'Equipped':'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;drawHeroPreview()}
+function renderPanel(){const p=$('#panel-content');if(tab==='inventory'){const usable=['potion','bread','cheese','stew'].filter(id=>(state.inv[id]||0)>0);const slots=Object.entries(itemInfo).map(([id,[icon,name]])=>`<div class="slot ${state.inv[id]?'':'empty'}" title="${name}"><span class="slot-icon">${icon}</span><span class="slot-name">${name}</span>${state.inv[id]?`<span class="slot-count">${state.inv[id]}</span>`:''}</div>`).join('')+Array.from({length:8},()=>'<div class="slot empty"></div>').join('');p.innerHTML=`<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length?`<div class="provision-row">${usable.map(id=>`<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id==='potion'?40:foodInfo[id].heal} HP)</button>`).join('')}</div>`:''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair; the other shops sell armor, food, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce?`reduces damage by ${ARMORS[state.armor].reduce}`:'no damage reduction'})</p>${state.weapons.map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon===id?'disabled':''}>${state.weapon===id?'Equipped':'Equip'}</button></div>`).join('')}${state.armors.map(id=>`<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor===id?'disabled':''}>${state.armor===id?'Equipped':'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;drawHeroPreview()}
 else if(tab==='quests'){p.innerHTML=`<div class="eyebrow">FOLLOW THE TRAIL</div><h2>Quests</h2><p class="subtext">Small deeds make a great adventurer.</p>`+quests.map(q=>{let n=Math.min(q.need,state.progress[q.id]||0),done=state.claimed.includes(q.id);return `<div class="quest"><div class="quest-head"><span class="quest-icon">${q.icon}</span><strong>${q.title}</strong></div><p>${q.desc}</p><div class="quest-progress"><div style="width:${n/q.need*100}%"></div></div><div class="quest-foot"><span>${done?'Completed':`${n} / ${q.need} · ◈ ${q.reward}`}</span><button data-claim="${q.id}" ${n<q.need||done?'disabled':''}>${done?'Done':'Claim'}</button></div></div>`}).join('')}
 else if(tab==='magic'){p.innerHTML=`<div class="eyebrow">ARCANE ARTS</div><h2>Magic</h2><p class="subtext">Mana recharges over time. Cast Mend to heal yourself, or arm a damage spell and click a monster to strike from range.</p><div class="health-label mana-label"><span>✦ MANA</span><b>${Math.floor(state.mp)} / ${MAX_MANA}</b></div><div class="bar mana-bar"><div style="width:${state.mp/MAX_MANA*100}%"></div></div><div class="divider"></div>`+SPELL_KEYS.map((id,i)=>{const s=SPELLS[id],armed=state.armed&&state.spell===id;return `<div class="spell ${state.spell===id?'selected':''}"><div class="spell-top"><span>${s.icon} ${s.name}</span><b>${s.mana} mana</b></div><p>${s.damage?`Deals ${s.damage}+ damage · range ${s.range} tiles`:`Restores ${s.heal} health`}</p><div class="spell-actions">${s.heal?'':`<button data-arm="${id}" class="${armed?'active':''}">${armed?'Armed':'Arm'}</button>`}<button data-cast="${id}">Cast · ${i+1}</button></div></div>`}).join('')+`<div class="divider"></div><button class="primary spell-melee" data-melee="1">${state.armed?'Switch to sword & tools':'Sword & tool mode active'}</button>`}
 else{p.innerHTML=`<div class="eyebrow">LEARN BY DOING</div><h2>Skills</h2><p class="subtext">Each action makes you a little stronger.</p>`+Object.entries(skillNames).map(([id,name])=>{const xp=state.xp[id],l=level(xp),next=45*l*l,prev=45*(l-1)*(l-1);return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0,(xp-prev)/(next-prev)*100)}%"></div></div></div>`}).join('')+`<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Fight slimes, bats, goblins, and skeletons — or cast spells to train magic.</p>`}}
 function gatherReward(o,cool){const cfg={tree:['wood','woodcutting',8,'Chopped an oak log.'],rock:['ore','mining',10,'Mined iron ore.'],fish:['fish','fishing',7,'Caught a fresh fish.']}[o.type];if(!cfg)return;state.inv[cfg[0]]++;exp(cfg[1],cfg[2]);if(state.progress[cfg[0]]!==undefined)state.progress[cfg[0]]++;o.cool=cool;state.nodes[o.id]=cool;burst(o.type,o.x,o.y,'+1 '+itemInfo[cfg[0]][1]);toast(cfg[3]);target=null;updateUI()}
-function interact(o,now){if(o.type==='trader'){tab='inventory';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));openShop();target=null;return}if(o.type==='barber'){openBarber();target=null;return}const t=gameNow();if(o.cool>t){const seconds=Math.ceil((o.cool-t)/1000);toast(o.type==='tree'?`This tree regrows in ${seconds}s.`:o.type==='fish'?`The fishing spot is available again in ${seconds}s.`:`This ore regrows in ${seconds}s.`);target=null;return}if(online()){target=null;EmberWorld.gather(o.id);return}gatherReward(o,t+EmberWorldState.REGROW[o.type])}
+function interact(o,now){const t=gameNow();if(o.cool>t){const seconds=Math.ceil((o.cool-t)/1000);toast(o.type==='tree'?`This tree regrows in ${seconds}s.`:o.type==='fish'?`The fishing spot is available again in ${seconds}s.`:`This ore regrows in ${seconds}s.`);target=null;return}if(online()){target=null;EmberWorld.gather(o.id);return}gatherReward(o,t+EmberWorldState.REGROW[o.type])}
 function drawBarberPreview(){const cv=document.querySelector('#barber-preview');if(!cv)return;const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);c.save();c.setTransform(3.35,0,0,3.35,0,0);EmberArt.person(c,4,3,false,Date.now(),{preview:true,hairStyle:state.hairStyle,hairColor:HAIR_COLORS[state.hairColor].hex,armor:state.armor});c.restore()}
 function renderBarberDialog(){const styles=document.querySelector('#barber-styles');if(!styles)return;styles.innerHTML=Object.entries(HAIR_STYLES).map(([id,name])=>`<button class="${state.hairStyle===id?'active':''}" data-hairstyle="${id}">${name}</button>`).join('');document.querySelector('#barber-colors').innerHTML=Object.entries(HAIR_COLORS).map(([id,c])=>`<button class="hair-swatch ${state.hairColor===id?'active':''}" data-haircolor="${id}" title="${c.name}" aria-label="${c.name}" style="--swatch:${c.hex}"></button>`).join('');document.querySelector('#barber-current').textContent=`${HAIR_STYLES[state.hairStyle]} · ${HAIR_COLORS[state.hairColor].name}`;drawBarberPreview()}
 function openBarber(){renderBarberDialog();const d=$('#barber-dialog');if(!d.open)d.showModal()}
-function openShop(){renderPanel();const p=$('#panel-content');p.innerHTML=`<div class="eyebrow">OAKMEADOW VILLAGE</div><h2>The trader</h2><p class="subtext">A fair price for a brave explorer. Click the trader again to return here.</p>`+Object.entries(itemInfo).filter(([id])=>id!=='potion').map(([id,[icon,name]])=>`<div class="shop"><span>${icon} ${name}<small>Owned: ${state.inv[id]}</small></span><button data-sell="${id}">Sell · ◈ ${id==='ore'?12:id==='fish'?9:7}</button></div>`).join('')+`<div class="shop"><span>🧪 Health potion<small>Restores 40 health · Owned: ${state.inv.potion}</small></span><button data-buy="potion">Buy · ◈ 25</button></div>${['bronze','iron'].map(id=>`<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} damage</small></span><button data-buyweapon="${id}" ${state.weapons.includes(id)?'disabled':''}>${state.weapons.includes(id)?'Owned':`Buy · ◈ ${weaponInfo[id].price}`}</button></div>`).join('')}${Object.entries(ARMORS).filter(([id])=>id!=='cloth').map(([id,a])=>`<div class="shop"><span>${a.icon} ${a.name}<small>${a.desc}</small></span><button data-buyarmor="${id}" ${state.armors.includes(id)?'disabled':''}>${state.armors.includes(id)?'Owned':`Buy · ◈ ${a.price}`}</button></div>`).join('')}<div class="shop"><span>♥ Drink potion<small>Use one from your bag</small></span><button data-use="potion">Drink</button></div><div class="divider"></div><button class="primary" data-close-shop="1">Back to bag</button>`}
+function useProvision(id){
+  if(id==='potion'){
+    if(!state.inv.potion){toast('No potions left.');return}
+    if(state.hp>=100){toast('Already at full health.');return}
+    state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');updateUI();return;
+  }
+  const fi=foodInfo[id];if(!fi)return;
+  if(!(state.inv[id]>0)){toast('None left.');return}
+  if(state.hp>=100){toast('Already at full health.');return}
+  state.inv[id]--;state.hp=Math.min(100,state.hp+fi.heal);worldAction('heal',`+${fi.heal} HP`);toast(`Ate ${itemInfo[id][1]}. +${fi.heal} HP`);updateUI();
+}
+function buyShopWeapon(id){const w=weaponInfo[id];if(!w||state.weapons.includes(id))return;if(state.coins<w.price){toast('Not enough coins.');return}state.coins-=w.price;state.weapons.push(id);state.weapon=id;EmberWorld.weapon(id);toast(`Bought and equipped ${w.name}.`);updateUI()}
+function buyShopArmor(id){const a=ARMORS[id];if(!a||state.armors.includes(id))return;if(state.coins<a.price){toast('Not enough coins.');return}state.coins-=a.price;state.armors.push(id);state.armor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`Bought and equipped ${a.name}.`);updateUI()}
+function buyFood(id){if(id==='potion'){if(state.coins<25){toast('Not enough coins.');return}state.coins-=25;state.inv.potion=(state.inv.potion||0)+1;toast('Bought a health potion.');updateUI();return}const f=foodInfo[id];if(!f)return;if(state.coins<f.price){toast('Not enough coins.');return}state.coins-=f.price;state.inv[id]=(state.inv[id]||0)+1;toast(`Bought ${itemInfo[id][1]}.`);updateUI()}
+function sellResource(id){if(!(state.inv[id]>0)){toast('You have none to sell.');return}state.inv[id]--;state.coins+=sellPrices[id];toast(`Sold ${itemInfo[id][1]} for ${sellPrices[id]} coins.`);updateUI()}
+function renderInterior(){
+  if(interiorType==='armor'){
+    $('#shop-eyebrow').textContent='INSIDE THE ARMOR SHOP';
+    $('#shop-title').textContent='Steel & Shield';
+    $('#shop-sub').textContent='Armor and swords for every adventurer. Buying gear equips it right away.';
+    const armors=Object.entries(ARMORS).filter(([id])=>id!=='cloth').map(([id,a])=>{const owned=state.armors.includes(id);return `<div class="shop"><span>${a.icon} ${a.name}<small>${a.desc}${owned?' · Owned':''}</small></span><button data-buyarmor="${id}" ${owned?'disabled':''}>${owned?'Owned':`Buy · ◈ ${a.price}`}</button></div>`}).join('');
+    const weapons=['bronze','iron'].map(id=>{const w=weaponInfo[id],owned=state.weapons.includes(id);return `<div class="shop"><span>${w.icon} ${w.name}<small>+${w.bonus} damage${owned?' · Owned':''}</small></span><button data-buyweapon="${id}" ${owned?'disabled':''}>${owned?'Owned':`Buy · ◈ ${w.price}`}</button></div>`}).join('');
+    $('#shop-body').innerHTML=`<div class="section-label">ARMOR</div>${armors}<div class="divider"></div><div class="section-label">SWORDS</div>${weapons}`;
+  }else if(interiorType==='food'){
+    $('#shop-eyebrow').textContent='INSIDE THE FOOD SHOP';
+    $('#shop-title').textContent='Hearth & Harvest';
+    $('#shop-sub').textContent='Hot food and potions. Eat here or use provisions from your Bag.';
+    const buy=Object.entries(foodInfo).map(([id,f])=>`<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Restores ${f.heal} health · Owned: ${state.inv[id]||0}</small></span><button data-buyfood="${id}">Buy · ◈ ${f.price}</button></div>`).join('');
+    const eat=[['potion',40],['bread',foodInfo.bread.heal],['cheese',foodInfo.cheese.heal],['stew',foodInfo.stew.heal]].filter(([id])=>(state.inv[id]||0)>0).map(([id,heal])=>`<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Owned: ${state.inv[id]} · Restores ${heal} health</small></span><button data-eat="${id}">Use</button></div>`).join('');
+    $('#shop-body').innerHTML=`<div class="section-label">FOR SALE</div>${buy}<div class="shop"><span>🧪 Health potion<small>Restores 40 health · Owned: ${state.inv.potion||0}</small></span><button data-buyfood="potion">Buy · ◈ 25</button></div><div class="divider"></div><div class="section-label">YOUR PROVISIONS</div>${eat||'<p class="subtext">You have no food yet.</p>'}`;
+  }else{
+    $('#shop-eyebrow').textContent='INSIDE THE SELL SHOP';
+    $('#shop-title').textContent='Oakmeadow Exchange';
+    $('#shop-sub').textContent='Sell logs, ore, and fish for coins.';
+    const goods=Object.entries(sellPrices).map(([id,price])=>{const n=state.inv[id]||0;return `<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Owned: ${n}</small></span><button data-sellitem="${id}" ${n?'':'disabled'}>Sell · ◈ ${price}</button></div>`}).join('');
+    $('#shop-body').innerHTML=`<div class="section-label">RESOURCES</div>${goods}<div class="divider"></div><p class="subtext">Gather more wood, ore, and fish in the wilds, then come back to sell them.</p>`;
+  }
+}
+function openInterior(type){interiorType=type;shopDialog.dataset.theme=type;renderInterior();if(!shopDialog.open)shopDialog.showModal()}
+function enterBuilding(b){if(b.type==='barber')openBarber();else openInterior(b.type)}
+function checkBuildingEntry(){
+  const b=entranceAt(state.x,state.y);
+  if(!b){lastFrontKey=null;entryPrimed=true;return}
+  const key=b.type+':'+state.x+':'+state.y;
+  if(!entryPrimed){entryPrimed=true;lastFrontKey=key;return}
+  if(lastFrontKey===key||path.length)return;
+  if(document.querySelector('dialog[open]'))return;
+  lastFrontKey=key;enterBuilding(b);
+}
 function combatResult(e,damage,killed,spellId){const cfg=ENEMY_TYPES[e.type]||ENEMY_TYPES.slime;
   burst(spellId?'magic':'combat',e.x,e.y,'−'+damage,!spellId);
   if(spellId){exp('magic',8);state.progress.magic=(state.progress.magic||0)+1}
@@ -227,6 +287,15 @@ function clickWorld(ev){
   if(peer){if(followingPlayerId===peer.id)stopFollowing(true);else{followingPlayerId=peer.id;followingPlayerName=peer.name;target=null;path=[];toast(`Following ${peer.name}. Tap them or another map tile to stop.`)}return}
   if(followingPlayerId)stopFollowing(true);
   const dog=dogs.find(d=>d.x===tile.x&&d.y===tile.y);if(dog){barkDog(dog);return}
+  const clickedEntrance=entranceAt(tile.x,tile.y),bld=buildingAtTile(tile.x,tile.y)||clickedEntrance;
+  if(bld){
+    target=null;
+    if(clickedEntrance===bld&&state.x===tile.x&&state.y===tile.y){enterBuilding(bld);return}
+    const dest=clickedEntrance&&clickedEntrance===bld?tile:buildingFronts(bld).sort((a,b)=>distance(state,a)-distance(state,b))[0];
+    path=route(state,dest);
+    if(!path.length){if(state.x===dest.x&&state.y===dest.y)enterBuilding(bld);else toast('That way is blocked.');}
+    return;
+  }
   const obj=objects.find(o=>o.x===tile.x&&o.y===tile.y),enemy=enemies.find(e=>e.x===tile.x&&e.y===tile.y&&e.deadUntil<gameNow());
   target=obj||enemy||null;
   if(target&&isEnemy(target)&&state.armed&&SPELLS[state.spell].heal){target=null;path=[];toast('Mend can only heal you.');return}
@@ -243,7 +312,7 @@ window.addEventListener('keydown',e=>{if(authLocked||e.target?.tagName==='INPUT'
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 document.querySelectorAll('[data-move]').forEach(b=>{const k={up:'w',left:'a',down:'s',right:'d'}[b.dataset.move];b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);path=[];target=null;hover=null;hoverDog=null;b.setPointerCapture(e.pointerId)});b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointercancel',()=>keys.delete(k))});
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));renderPanel()}));
-$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(authLocked||!b)return;if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;worldAction('reward',`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.arm){const id=b.dataset.arm;if(!SPELLS[id]||SPELLS[id].heal){if(SPELLS[id])toast(`${SPELLS[id].name} can only be cast.`);return}state.spell=id;state.armed=true;toast(`${SPELLS[id].name} armed — click a monster to cast.`);renderPanel();save()}else if(b.dataset.cast){const id=b.dataset.cast;castSpell(id,SPELLS[id].heal?null:nearestEnemy(SPELLS[id].range||6))}else if(b.dataset.melee){state.armed=false;toast('Sword & tool mode.');renderPanel();save()}else if(b.dataset.sell){const id=b.dataset.sell;if(state.inv[id]){state.inv[id]--;state.coins+=id==='ore'?12:id==='fish'?9:7;toast('Sold '+itemInfo[id][1]+'.');openShop();save()}else toast('You have none to sell.')}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;EmberWorld.weapon(id);toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.buyweapon){const id=b.dataset.buyweapon,w=weaponInfo[id];if(w&&!state.weapons.includes(id)){if(state.coins>=w.price){state.coins-=w.price;state.weapons.push(id);state.weapon=id;EmberWorld.weapon(id);toast(`Bought and equipped ${w.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.buyarmor){const id=b.dataset.buyarmor,a=ARMORS[id];if(a&&!state.armors.includes(id)){if(state.coins>=a.price){state.coins-=a.price;state.armors.push(id);state.armor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`Bought and equipped ${a.name}.`);openShop();save()}else toast('Not enough coins.')}}else if(b.dataset.equiparmor){const id=b.dataset.equiparmor;if(state.armors.includes(id)&&ARMORS[id]){state.armor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`Equipped ${ARMORS[id].name}.`);renderPanel();save()}}else if(b.dataset.hairstyle){const id=b.dataset.hairstyle;if(HAIR_STYLES[id]){state.hairStyle=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`${HAIR_STYLES[id]} hair selected.`);renderPanel();save()}}else if(b.dataset.haircolor){const id=b.dataset.haircolor;if(HAIR_COLORS[id]){state.hairColor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`${HAIR_COLORS[id].name} hair selected.`);renderPanel();save()}}else if(b.dataset.buy){if(state.coins>=25){state.coins-=25;state.inv.potion++;worldAction('reward','Potion!');toast('Bought a health potion.');openShop();save()}else toast('Not enough coins.')}else if(b.dataset.use){if(state.inv.potion&&state.hp<100){state.inv.potion--;state.hp=Math.min(100,state.hp+40);worldAction('heal','+40 HP');toast('Health restored.');openShop();save()}else toast(state.hp===100?'Already at full health.':'No potions left.')}else if(b.dataset.closeShop)renderPanel();$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
+$('#panel-content').addEventListener('click',e=>{const b=e.target.closest('button');if(authLocked||!b)return;if(b.dataset.eat){useProvision(b.dataset.eat);return}if(b.dataset.claim){const q=quests.find(q=>q.id===b.dataset.claim);if(q&&!state.claimed.includes(q.id)&&(state.progress[q.id]||0)>=q.need){state.claimed.push(q.id);state.coins+=q.reward;worldAction('reward',`+${q.reward} coins`);toast(`Quest complete! +${q.reward} coins`);updateUI()}}else if(b.dataset.arm){const id=b.dataset.arm;if(!SPELLS[id]||SPELLS[id].heal){if(SPELLS[id])toast(`${SPELLS[id].name} can only be cast.`);return}state.spell=id;state.armed=true;toast(`${SPELLS[id].name} armed — click a monster to cast.`);renderPanel();save()}else if(b.dataset.cast){const id=b.dataset.cast;castSpell(id,SPELLS[id].heal?null:nearestEnemy(SPELLS[id].range||6))}else if(b.dataset.melee){state.armed=false;toast('Sword & tool mode.');renderPanel();save()}else if(b.dataset.equip){const id=b.dataset.equip;if(state.weapons.includes(id)){state.weapon=id;EmberWorld.weapon(id);toast(`Equipped ${weaponInfo[id].name}.`);renderPanel();save()}}else if(b.dataset.equiparmor){const id=b.dataset.equiparmor;if(state.armors.includes(id)&&ARMORS[id]){state.armor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`Equipped ${ARMORS[id].name}.`);renderPanel();save()}}else if(b.dataset.hairstyle){const id=b.dataset.hairstyle;if(HAIR_STYLES[id]){state.hairStyle=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`${HAIR_STYLES[id]} hair selected.`);renderPanel();save()}}else if(b.dataset.haircolor){const id=b.dataset.haircolor;if(HAIR_COLORS[id]){state.hairColor=id;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);toast(`${HAIR_COLORS[id].name} hair selected.`);renderPanel();save()}}$('#coins').textContent=state.coins;$('#health-text').textContent=`${state.hp} / 100`;$('#health-bar').style.width=state.hp+'%'});
 $('#reset-button').addEventListener('click',()=>{if(confirm('Start a new adventure? This erases your saved progress.')){state=initial();visual.x=state.x;visual.y=state.y;effects.length=0;localStorage.removeItem(localSaveKey());updateUI();toast('A new adventure begins.')}});
 const help=$('#help'),nameDialog=$('#name-dialog');
 $('#help-button').onclick=()=>help.showModal();$('#close-help').onclick=()=>help.close();$('#start-button').onclick=()=>help.close();
@@ -255,12 +324,63 @@ $('#name-form').addEventListener('submit',e=>{
   $('#name-entry').value=clean;EmberWorld.name=clean;save();
   localStorage.setItem('embervale.welcomed','1');nameDialog.close();help.showModal();
 });
+// Edge arrows show area exits. A name means the exit leads there; null means no road.
+const AREA_EXITS={north:null,east:null,south:null,west:null};
+function drawAreaArrows(cam){
+  const arrows=[
+    {dir:'west', axis:'x', pos:-cam.x, arrow:'←'},
+    {dir:'east', axis:'x', pos:W*T-cam.x, arrow:'→'},
+    {dir:'north', axis:'y', pos:-cam.y, arrow:'↑'},
+    {dir:'south', axis:'y', pos:H*T-cam.y, arrow:'↓'}
+  ];
+  for(const a of arrows){
+    const to=AREA_EXITS[a.dir];
+    let bx=cw/2,by=ch/2;
+    if(a.axis==='x'){
+      if(a.pos<-40||a.pos>cw+40)continue;
+      bx=Math.max(46,Math.min(cw-46,a.dir==='west'?a.pos+50:a.pos-50));
+    }else{
+      if(a.pos<-40||a.pos>ch+40)continue;
+      by=Math.max(26,Math.min(ch-26,a.dir==='north'?a.pos+50:a.pos-50));
+    }
+    const label=`${a.arrow} ${to||'No path'}`;
+    ctx.save();
+    ctx.font='bold 10px DM Sans, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    const w=Math.max(64,ctx.measureText(label).width+20);
+    ctx.fillStyle='#14221ee8';ctx.fillRect(bx-w/2,by-11,w,22);
+    ctx.strokeStyle=to?'#d9b56c':'#65766a';ctx.lineWidth=1;ctx.strokeRect(bx-w/2,by-11,w,22);
+    ctx.fillStyle=to?'#f6dfa0':'#9dad9c';ctx.fillText(label,bx,by+1);
+    ctx.restore();
+  }
+}
 function render(now){
   if(!cw||!ch)return;
   const cam=camera(),worldNow=gameNow();
   EmberArt.ground(ctx,cam,cw,ch,reducedMotion.matches?0:now);
-  EmberArt.house(ctx,8*T-cam.x,10*T-cam.y);
-  EmberArt.barberShop(ctx,12*T-cam.x,10*T-cam.y);
+  // Stone doorsteps: step onto either square to enter a shop.
+  for(const b of BUILDINGS)for(const t of buildingFronts(b)){
+    const x=t.x*T-cam.x,y=t.y*T-cam.y;
+    if(x<-T||x>cw||y<-T||y>ch)continue;
+    ctx.fillStyle='#e2d2ae26';ctx.fillRect(x+4,y+10,T-8,T-18);
+    ctx.strokeStyle='#f0d48988';ctx.lineWidth=1.5;ctx.strokeRect(x+4.5,y+10.5,T-9,T-19);
+    const pulse=.65+Math.sin(now/320+t.x)*.25;
+    ctx.fillStyle=`rgba(244,213,138,${pulse})`;
+    ctx.beginPath();ctx.moveTo(x+24,y+18);ctx.lineTo(x+32,y+28);ctx.lineTo(x+27,y+28);ctx.lineTo(x+27,y+36);ctx.lineTo(x+21,y+36);ctx.lineTo(x+21,y+28);ctx.lineTo(x+16,y+28);ctx.closePath();ctx.fill();
+  }
+  for(const b of BUILDINGS){
+    const bx=b.x*T-cam.x,by=b.y*T-cam.y;
+    if(bx<-140||bx>cw+70||by<-130||by>ch+70)continue;
+    if(b.type==='barber')EmberArt.barberShop(ctx,bx,by);
+    else if(b.type==='armor')EmberArt.armorShop(ctx,bx,by);
+    else if(b.type==='food')EmberArt.foodShop(ctx,bx,by);
+    else EmberArt.sellShop(ctx,bx,by);
+  }
+  // Bouncing gold marker above the barber shop so it is easy to spot.
+  const barberX=13*T-cam.x,barberY=10*T-cam.y-12+(reducedMotion.matches?0:Math.sin(now/300)*3);
+  if(barberX>-40&&barberX<cw+40&&barberY>-30&&barberY<ch+30){
+    ctx.fillStyle='#f4d58a';ctx.beginPath();ctx.moveTo(barberX,barberY+10);ctx.lineTo(barberX-8,barberY-3);ctx.lineTo(barberX+8,barberY-3);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#14221eaa';ctx.lineWidth=1.2;ctx.stroke();
+  }
   for(const o of objects){
     if(o.type==='trader')continue;
     const x=o.x*T-cam.x,y=o.y*T-cam.y;
@@ -279,7 +399,6 @@ function render(now){
     else if(o.type==='rock'){if(o.cool>worldNow)EmberArt.depletedRock(ctx,x,y,now);else EmberArt.rock(ctx,x,y)}
     else if(o.type==='fish')EmberArt.fish(ctx,x,y,now);
   }
-  EmberArt.person(ctx,10*T-cam.x,11*T-cam.y,true,now);
   for(const d of dogs){
     const x=d.x*T-cam.x,y=d.y*T-cam.y;
     if(x<-T||x>cw||y<-T||y>ch)continue;
@@ -307,6 +426,20 @@ function render(now){
     EmberArt.person(ctx,px,py,false,now,{remote:true,moving:Math.abs(peer.visualX-peer.x)+Math.abs(peer.visualY-peer.y)>.03,action,weapon:peer.weapon,hairStyle:peer.hairStyle,hairColor:(HAIR_COLORS[peer.hairColor]||HAIR_COLORS.brown).hex,armor:peer.armor});
   }
   EmberArt.person(ctx,visual.x*T-cam.x,visual.y*T-cam.y,false,now,{moving:Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.03,action:activeAction,weapon:state.weapon,hairStyle:state.hairStyle,hairColor:HAIR_COLORS[state.hairColor].hex,armor:state.armor});
+  drawAreaArrows(cam);
+  // Health bar above the player model after damage.
+  if(state.hp<100&&state.hp>0){
+    const px=visual.x*T-cam.x+24,py=visual.y*T-cam.y;
+    const pct=Math.max(0,Math.min(1,state.hp/100)),bw=54,bx=px-bw/2,by=py-34;
+    ctx.save();
+    ctx.fillStyle='#14221ee8';ctx.fillRect(bx-5,by-4,bw+10,22);
+    ctx.strokeStyle=Date.now()-lastHurtAt<400?'#ff8178':'#d98f85cc';ctx.lineWidth=Date.now()-lastHurtAt<400?2:1;ctx.strokeRect(bx-4.5,by-3.5,bw+9,21);
+    ctx.fillStyle='#f5a39b';ctx.font='bold 10px DM Sans, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(`♥ ${Math.ceil(state.hp)} / 100`,px,by+4);
+    ctx.fillStyle='#3b2424';ctx.fillRect(bx,by+10,bw,4);
+    ctx.fillStyle=state.hp<=30?'#e25858':'#e88a6d';ctx.fillRect(bx,by+10,bw*pct,4);
+    ctx.restore();
+  }
   drawEffects(now,cam);
   // Hover hints are mouse-only and yield to active speech bubbles.
   if(hoverDog&&!isTouch()&&!speechBubbles.has('dog:'+hoverDog.id)){
@@ -428,7 +561,7 @@ $('#chat-form').addEventListener('submit',e=>{
   if(online())EmberWorld.chat(text);
   else addChat('You',text,'self');
 });
-function frame(){if(authLocked){render(Date.now());requestAnimationFrame(frame);return}const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;refreshFollowPath();if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(followingPlayerId)stopFollowing(true);if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&isEnemy(target)&&distance(state,target)<=spellReach(target)){doTarget(now)}}if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}if(now-lastMana>1100){lastMana=now;if(state.mp<MAX_MANA){state.mp=Math.min(MAX_MANA,state.mp+1);updateManaUI();if(tab==='magic')renderPanel()}}if(now-lastSave>4000){lastSave=now;save()}render(now);requestAnimationFrame(frame)}
+function frame(){if(authLocked){render(Date.now());requestAnimationFrame(frame);return}if(document.querySelector('#barber-dialog[open],#shop-dialog[open]')){render(Date.now());requestAnimationFrame(frame);return}const now=Date.now();const dt=Math.min(60,now-previousFrame);previousFrame=now;const easing=reducedMotion.matches?1:1-Math.exp(-dt/55);visual.x+=(state.x-visual.x)*easing;visual.y+=(state.y-visual.y)*easing;refreshFollowPath();if(now-last>90){const k=(...v)=>v.some(x=>keys.has(x));let dx=(k('d','arrowright')?1:0)-(k('a','arrowleft')?1:0),dy=(k('s','arrowdown')?1:0)-(k('w','arrowup')?1:0);if(dx||dy){if(followingPlayerId)stopFollowing(true);if(!blocked(state.x+dx,state.y+dy)){state.x+=dx;state.y+=dy;save()}else if(dx&&dy&&!blocked(state.x+dx,state.y)){state.x+=dx}else if(dx&&dy&&!blocked(state.x,state.y+dy)){state.y+=dy}last=now}else if(path.length){const next=path.shift();state.x=next.x;state.y=next.y;last=now;save();if(!path.length&&target)doTarget(now)}else if(target&&isEnemy(target)&&distance(state,target)<=spellReach(target)){doTarget(now)}}checkBuildingEntry();if((state.x!==lastSentX||state.y!==lastSentY)&&now-lastSentAt>90){lastSentAt=now;lastSentX=state.x;lastSentY=state.y;EmberWorld.move(state.x,state.y)}if(now-lastMana>1100){lastMana=now;if(state.mp<MAX_MANA){state.mp=Math.min(MAX_MANA,state.mp+1);updateManaUI();if(tab==='magic')renderPanel()}}if(now-lastSave>4000){lastSave=now;save()}render(now);requestAnimationFrame(frame)}
 const worldDialog=$('#world-dialog');
 $('#world-button').addEventListener('click',()=>{$('#player-name').value=EmberWorld.name;$('#world-url').value=localStorage.getItem('embervale.worldUrl')||(!location.hostname.endsWith('github.io')?location.origin:'');$('#world-message').textContent=EmberWorld.status;worldDialog.showModal()});
 $('#close-world').addEventListener('click',()=>worldDialog.close());
@@ -439,11 +572,14 @@ function applyNodeUpdate(m){const o=findObject(m.id);if(!o)return;if(m.by===Embe
 function applyEnemyUpdate(m){const e=findEnemy(m.id);if(!e)return;e.hp=m.hp;e.deadUntil=m.deadUntil||0;if(m.spell){if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed),m.spell);else burst('magic',e.x,e.y,'−'+m.damage,false);return}if(m.by){e.hitAt=m.t;if(m.by===EmberWorld.selfId)combatResult(e,m.damage,Boolean(m.killed));else{burst('combat',e.x,e.y,'',false);peerActions.set(m.by,{kind:'combat',at:Date.now()})}}}
 function applyCast(m){const self=m.by===EmberWorld.selfId;showCast(m,self);if(!self)peerActions.set(m.by,{kind:'magic',spell:m.spell,at:Date.now()});if(self&&m.spell==='mend'){const spell=SPELLS.mend;state.hp=Math.min(100,state.hp+spell.heal);exp('magic',8);state.progress.magic=(state.progress.magic||0)+1;toast(`${spell.name} restored ${spell.heal} health.`);updateUI()}}
 function applyAction(m){const self=m.by===EmberWorld.selfId;if(m.kind==='heal')burst('heal',m.x,m.y,m.label||'+40 HP',self);else if(m.kind==='reward')burst('reward',m.x,m.y,m.label||'',self);if(!self&&EmberWorldState.ACTIONS.includes(m.kind))peerActions.set(m.by,{kind:m.kind,at:Date.now()})}
-const barberDialog=$('#barber-dialog');
+const barberDialog=$('#barber-dialog'),shopDialog=$('#shop-dialog'),shopBody=$('#shop-body');let interiorType=null;
 function chooseBarberHair(style,color){if(style&&HAIR_STYLES[style])state.hairStyle=style;if(color&&HAIR_COLORS[color])state.hairColor=color;if(online())EmberWorld.appearance(state.hairStyle,state.hairColor,state.armor);renderBarberDialog();if(tab==='inventory')renderPanel();save()}
 barberDialog.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.hairstyle)chooseBarberHair(b.dataset.hairstyle,null);else if(b.dataset.haircolor)chooseBarberHair(null,b.dataset.haircolor)});
 $('#close-barber').addEventListener('click',()=>barberDialog.close());
 $('#barber-done').addEventListener('click',()=>barberDialog.close());
+shopBody.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.buyarmor)buyShopArmor(b.dataset.buyarmor);else if(b.dataset.buyweapon)buyShopWeapon(b.dataset.buyweapon);else if(b.dataset.buyfood)buyFood(b.dataset.buyfood);else if(b.dataset.sellitem)sellResource(b.dataset.sellitem);else if(b.dataset.eat)useProvision(b.dataset.eat);else return;renderInterior()});
+$('#close-shop-dialog').addEventListener('click',()=>shopDialog.close());
+$('#shop-done').addEventListener('click',()=>shopDialog.close());
 EmberWorld.init({
   position:()=>({x:state.x,y:state.y}),
   getWeapon:()=>state.weapon,

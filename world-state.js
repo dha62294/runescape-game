@@ -4,7 +4,7 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.EmberWorldState = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, () => {
-  const TREES = [[7,9],[5,10],[12,8],[15,10],[16,7],[4,15],[15,17],[19,10],[22,7],[24,16],[3,6],[17,22],[11,23],[25,21],[30,20],[34,17],[33,25]];
+  const TREES = [[7,9],[5,8],[12,8],[18,8],[16,7],[4,15],[15,17],[19,10],[22,7],[24,16],[3,6],[17,22],[11,23],[25,21],[30,20],[34,17],[33,25]];
   const ROCKS = [[29,6],[31,8],[34,10],[28,10],[32,5],[35,7],[25,5],[29,16],[33,18]];
   const FISH = [[4,19],[6,19],[8,21],[6,23]];
   const SLIMES = [[19,15],[23,11],[25,18],[31,14],[17,19]];
@@ -50,12 +50,14 @@
   const ARMORS = {
     cloth:   {name:'Traveler garb', icon:'🧥', reduce:0, price:0,  desc:'Simple cloth. No damage reduction.'},
     leather: {name:'Leather armor', icon:'🦺', reduce:2, price:45, desc:'Reduces damage by 2.'},
-    iron:    {name:'Iron armor',    icon:'🛡️', reduce:4, price:95, desc:'Reduces damage by 4.'}
+    iron:    {name:'Iron armor',    icon:'🛡️', reduce:4, price:95, desc:'Reduces damage by 4.'},
+    steel:   {name:'Steel armor',   icon:'🛡️', reduce:6, price:160, desc:'Reduces damage by 6.'},
+    antidragon:{name:'Anti-dragon armor', icon:'🐉', reduce:8, price:260, desc:'Reduces damage by 8.'}
   };
   const ACTIONS = ['tree','rock','fish','combat','magic','heal','reward'];
   const DOGS = [
     {id:'louie', name:'Louie', coat:'white', x:11, y:12},
-    {id:'china', name:'China', coat:'lightBlack', x:7, y:12},
+    {id:'china', name:'China', coat:'lightBlack', x:6, y:12},
     {id:'ripley', name:'Ripley', coat:'black', x:12, y:14}
   ];
   const DOG_BARKS = {
