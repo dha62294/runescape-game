@@ -457,8 +457,8 @@ function render(now){
   }
   EmberArt.person(ctx,visual.x*T-cam.x,visual.y*T-cam.y,false,now,{moving:Math.abs(visual.x-state.x)+Math.abs(visual.y-state.y)>.03,action:activeAction,weapon:state.weapon,hairStyle:state.hairStyle,hairColor:HAIR_COLORS[state.hairColor].hex,armor:state.armor});
   drawAreaArrows(cam);
-  // Health bar above the player model after damage.
-  if(state.hp<100&&state.hp>0){
+  // Health bar above the player model after damage; it fades away after 6 seconds without damage.
+  if(state.hp<100&&state.hp>0&&Date.now()-lastHurtAt<6000){
     const px=visual.x*T-cam.x+24,py=visual.y*T-cam.y;
     const pct=Math.max(0,Math.min(1,state.hp/100)),bw=54,bx=px-bw/2,by=py-34;
     ctx.save();
