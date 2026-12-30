@@ -193,7 +193,7 @@
   function camera() {
     const centerX = (visual.x + 0.5) * T - cw / 2;
     const minX = state.area === AREA_MINE ? MINE_START_X * T : 0;
-    const maxX = state.area === AREA_MINE ? Math.max(minX, W * T - cw) : Math.max(0, MINE_START_X * T + 30 - cw);
+    const maxX = state.area === AREA_MINE ? Math.max(minX, W * T - cw) : Math.max(0, MINE_START_X * T - cw);
     return {
       x: Math.max(minX, Math.min(maxX, centerX)),
       y: Math.max(0, Math.min(H * T - ch, (visual.y + 0.5) * T - ch / 2)),
@@ -1534,7 +1534,7 @@
         ctx.lineWidth = 1.2;
         ctx.stroke();
       }
-      const ex = (CAVE_ENTRANCE.x - 0.5) * T - cam.x,
+      const ex = (CAVE_ENTRANCE.x - 0.5) * T - cam.x - 2,
         ey = (CAVE_ENTRANCE.y - 2) * T - cam.y;
       if (ex > -120 && ex < cw + 20 && ey > -160 && ey < ch + 20)
         EmberArt.caveEntrance(ctx, ex, ey, now, hoverDoor === caveEntrance);

@@ -109,24 +109,26 @@
         c.stroke();
       }
     }
-    // Wooden sign above the arch.
-    const label = inside ? 'EXIT' : 'DEEP MINE';
-    c.font = 'bold 10px Georgia';
+    // Wooden sign above the arch. The entrance sign sits a little left so it fits at the map edge.
+    const label = inside ? 'EXIT' : 'DEEP MINE',
+      signCx = inside ? x + 48 : x + 40,
+      signFont = inside ? 'bold 10px Georgia' : 'bold 9px Georgia';
+    c.font = signFont;
     c.textAlign = 'center';
-    const w = Math.max(56, c.measureText(label).width + 16);
+    const w = Math.max(inside ? 56 : 58, c.measureText(label).width + (inside ? 16 : 12));
     c.fillStyle = '#31473b';
-    c.fillRect(x + 48 - w / 2, y + 4, w, 19);
+    c.fillRect(signCx - w / 2, y + 4, w, 19);
     c.strokeStyle = hovered ? '#ffe3a0' : '#c0a76e';
     c.lineWidth = hovered ? 2 : 1;
-    c.strokeRect(x + 48 - w / 2 + 0.5, y + 4.5, w - 1, 18);
+    c.strokeRect(signCx - w / 2 + 0.5, y + 4.5, w - 1, 18);
     c.fillStyle = '#f2ddb0';
-    c.fillText(label, x + 48, y + 17);
+    c.fillText(label, signCx, y + 17);
     c.textAlign = 'start';
     if (hovered) {
       c.strokeStyle = '#ffe3a0';
       c.lineWidth = 2;
       c.setLineDash([5, 4]);
-      c.strokeRect(x - 4, y + 1, 110, 126);
+      c.strokeRect(x - 4, y + 1, inside ? 110 : 76, 126);
       c.setLineDash([]);
     }
   }
