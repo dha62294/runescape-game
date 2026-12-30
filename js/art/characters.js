@@ -79,34 +79,80 @@
       ellipse(c, 0, -23, 3, 3, '#e9fbff');
     } else {
       const blade = weapon === 'iron' ? '#dce9e9' : weapon === 'bronze' ? '#ca9570' : '#c1a276';
-      c.strokeStyle = '#795337';
+      // Leather grip with wrap and steel pommel.
+      c.strokeStyle = '#6d4a30';
       c.lineWidth = 3;
+      c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(0, 4);
-      c.lineTo(0, -5);
+      c.moveTo(0, 5.4);
+      c.lineTo(0, -4.4);
       c.stroke();
-      c.strokeStyle = '#d8bb80';
-      c.lineWidth = 3;
+      c.strokeStyle = '#3f2a1b';
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(-5, -5);
-      c.lineTo(5, -5);
+      for (const y0 of [3.4, 0.8, -1.8]) {
+        c.moveTo(-1.6, y0);
+        c.lineTo(1.6, y0 - 1.1);
+      }
       c.stroke();
+      ellipse(c, 0, 6.2, 2.4, 2.0, '#d8bb80');
+      ellipse(c, -0.6, 5.6, 0.9, 0.7, '#fff0c2');
+      // Curved crossguard.
       poly(
         c,
         [
-          [-3, -6],
-          [-3, -25],
-          [0, -29],
-          [3, -25],
-          [3, -6],
+          [-6, -4.6],
+          [-5, -6.2],
+          [0, -5.6],
+          [5, -6.2],
+          [6, -4.6],
+          [5, -3.6],
+          [0, -4.4],
+          [-5, -3.6],
         ],
-        blade,
+        '#d8bb80',
       );
-      c.strokeStyle = '#ffffff88';
-      c.lineWidth = 1;
+      c.strokeStyle = '#8f6f3e';
+      c.lineWidth = 0.7;
+      c.stroke();
+      // Tapered blade with center fuller and bright edge.
+      const bladeGrad = c.createLinearGradient(-3, -15, 3, -15);
+      bladeGrad.addColorStop(0, shadeColor(blade, 34));
+      bladeGrad.addColorStop(0.45, blade);
+      bladeGrad.addColorStop(1, shadeColor(blade, -42));
+      poly(
+        c,
+        [
+          [-3, -6.2],
+          [-3.2, -22.8],
+          [-2.4, -26.2],
+          [0, -29.4],
+          [2.4, -26.2],
+          [3.2, -22.8],
+          [3, -6.2],
+        ],
+        bladeGrad,
+      );
+      c.strokeStyle = '#5d5147cc';
+      c.lineWidth = 0.65;
       c.beginPath();
-      c.moveTo(-1, -9);
-      c.lineTo(-1, -25);
+      c.moveTo(-3, -6.2);
+      c.lineTo(-3.2, -22.8);
+      c.lineTo(0, -29.4);
+      c.lineTo(3.2, -22.8);
+      c.lineTo(3, -6.2);
+      c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.65)';
+      c.lineWidth = 0.85;
+      c.beginPath();
+      c.moveTo(-1.7, -8.4);
+      c.lineTo(-1.9, -22.6);
+      c.stroke();
+      c.strokeStyle = 'rgba(60,52,44,.28)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(0.3, -9.2);
+      c.lineTo(0.3, -24.4);
       c.stroke();
     }
   }
@@ -236,6 +282,11 @@
       c.closePath();
       c.stroke();
     };
+    const grad = (x0, y0, x1, y1, stops) => {
+      const g2 = c.createLinearGradient(x0, y0, x1, y1);
+      for (const [p, col] of stops) g2.addColorStop(p, col);
+      return g2;
+    };
 
     // Flat shadow.
     ellipse(c, x + 24, y + 45, 12.5, 3.7, '#0c1f1988');
@@ -354,520 +405,925 @@
       }
     }
 
-    // Long, straight blocky legs with angular boots.
+    // Tapered legs with shaded cloth and folded leather boots.
     const drawLeg = (lx, st, side) => {
-      const ly = y + 28.5 + bob * 0.15;
+      const ly = y + 28.4 + bob * 0.15;
+      const kneeX = lx + st * 0.3,
+        footX = lx + st * 0.45;
       const leg = [
-        [lx - 3, ly],
-        [lx + 3, ly],
-        [lx + 2.8 + st * 0.2, ly + 14],
-        [lx - 2.8 + st * 0.2, ly + 14],
+        [lx - 3.3, ly],
+        [lx + 3.3, ly],
+        [kneeX + 3.05, ly + 6.8],
+        [footX + 2.7, ly + 13.4],
+        [footX - 2.7, ly + 13.4],
+        [kneeX - 3.05, ly + 6.8],
       ];
-      poly(c, leg, look.pants);
-      strokePoly(leg, outline, 0.8);
-      c.fillStyle = 'rgba(0,0,0,.14)';
-      c.fillRect(lx + (side < 0 ? 1.2 : -2.5) + st * 0.3, ly + 1, 1.5, 12);
+      poly(
+        c,
+        leg,
+        grad(lx - 3.3, ly, lx + 3.3, ly + 13, [
+          [0, shadeColor(look.pants, 20)],
+          [0.5, look.pants],
+          [1, shadeColor(look.pants, -28)],
+        ]),
+      );
+      strokePoly(leg, outline, 0.75);
+      c.strokeStyle = 'rgba(0,0,0,.24)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(kneeX + (side < 0 ? 1.6 : -1.8), ly + 4.4);
+      c.quadraticCurveTo(kneeX, ly + 5.2, kneeX + (side < 0 ? -1.8 : 1.6), ly + 4.9);
+      c.moveTo(kneeX, ly + 6.6);
+      c.quadraticCurveTo(kneeX - side * 0.6, ly + 8.4, footX, ly + 10.4);
+      c.stroke();
       if (isPlate) {
         const g =
           armor === 'steel'
-            ? { c: '#8fa4b8', l: '#d5e2ee' }
+            ? { c: '#8fa4b8', l: '#dbe7f1', d: '#54677a' }
             : armor === 'antidragon'
-              ? { c: '#5b2326', l: '#d9a654' }
-              : { c: '#7f8d93', l: '#b8c4c7' };
-        c.fillStyle = g.c;
-        c.fillRect(lx - 2.6 + st * 0.4, ly + 6, 5.2, 7);
-        c.fillStyle = g.l;
-        c.fillRect(lx + (side < 0 ? -2.2 : 1) + st * 0.4, ly + 6.2, 1.3, 6.4);
-        if (armor === 'antidragon') {
-          c.fillStyle = '#e3b35f';
-          c.fillRect(lx - 2.6 + st * 0.4, ly + 12.2, 5.2, 1);
-        }
+              ? { c: '#5b2326', l: '#c98a4f', d: '#35141a' }
+              : { c: '#7f8d93', l: '#c2ced1', d: '#57646b' };
+        const greave = [
+          [kneeX - 2.9, ly + 6.4],
+          [kneeX + 2.9, ly + 6.4],
+          [footX + 2.5, ly + 12.9],
+          [footX - 2.5, ly + 12.9],
+        ];
+        poly(c, greave, g.c);
+        poly(
+          c,
+          [
+            [kneeX - 2.9, ly + 6.4],
+            [kneeX - 0.5, ly + 6.4],
+            [footX - 0.6, ly + 12.9],
+            [footX - 2.5, ly + 12.9],
+          ],
+          g.l,
+        );
+        strokePoly(greave, g.d, 0.75);
+        ellipse(c, kneeX, ly + 6.3, 2.5, 1.85, g.d);
+        ellipse(c, kneeX, ly + 6.25, 2.05, 1.45, g.c);
+        ellipse(c, kneeX - 0.7, ly + 5.8, 0.85, 0.55, g.l);
+        c.strokeStyle = armor === 'antidragon' ? '#e3b35f' : '#d3b66d';
+        c.lineWidth = 0.8;
+        c.beginPath();
+        c.moveTo(kneeX - 2.5, ly + 8.3);
+        c.lineTo(kneeX + 2.5, ly + 8.3);
+        c.stroke();
       }
-      const foot = [
-        [lx - 3.6 + st * 0.3 + side * 0.5, ly + 12.7],
-        [lx + 3.6 + st * 0.3 + side * 0.5, ly + 12.7],
-        [lx + 4.6 + st * 0.3 + side * 1.3, ly + 15],
-        [lx + 4.3 + st * 0.3 + side * 1.5, ly + 16.5],
-        [lx - 4 + st * 0.3 + side * 0.5, ly + 16.5],
-        [lx - 3.8 + st * 0.3 + side * 0.5, ly + 14.3],
+      const bx = footX + side * 0.55;
+      const boot = [
+        [bx - 3.5, ly + 12.4],
+        [bx + 3.5, ly + 12.4],
+        [bx + 4.2 + side * 0.9, ly + 14.5],
+        [bx + 4.7 + side * 1.1, ly + 16.1],
+        [bx + 4.3 + side * 1.1, ly + 16.7],
+        [bx - 4.0 + side * 0.4, ly + 16.7],
+        [bx - 3.9 + side * 0.4, ly + 15.2],
       ];
-      poly(c, foot, look.boot);
-      strokePoly(foot, '#1d1511cc', 0.8);
-      c.fillStyle = look.bootLight;
-      c.fillRect(lx - 2.8 + st * 0.3 + side * 0.5, ly + 12.9, 6, 1.4);
-      c.fillStyle = '#211815';
-      c.fillRect(lx - 3.9 + st * 0.3 + side * 0.5, ly + 15.6, 8, 1);
-      if (isPlate) ellipse(c, lx + side * 0.5 + st * 0.3, ly + 14.2, 1.6, 0.8, '#e8f1f3aa');
+      poly(
+        c,
+        boot,
+        grad(bx - 3.5, ly + 12.4, bx + 3.5, ly + 16.7, [
+          [0, look.bootLight],
+          [0.45, look.boot],
+          [1, shadeColor(look.boot, -26)],
+        ]),
+      );
+      strokePoly(boot, '#1d1511cc', 0.75);
+      poly(
+        c,
+        [
+          [bx - 3.45, ly + 12.45],
+          [bx + 3.45, ly + 12.45],
+          [bx + 3.25, ly + 13.7],
+          [bx - 3.25, ly + 13.7],
+        ],
+        look.bootLight,
+      );
+      c.strokeStyle = 'rgba(20,12,8,.4)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(bx - 3.3, ly + 13.75);
+      c.lineTo(bx + 3.3, ly + 13.75);
+      c.stroke();
+      c.strokeStyle = '#1b1310';
+      c.lineWidth = 1.1;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(bx - 3.9 + side * 0.4, ly + 16.45);
+      c.lineTo(bx + 4.3 + side * 1.1, ly + 16.45);
+      c.stroke();
+      ellipse(c, bx + side * 1.0, ly + 14.5, 1.9, 0.85, isPlate ? '#eaf3f5bb' : '#ffffff26');
     };
     drawLeg(x + 18.5, step, -1);
     drawLeg(x + 29.5, -step, 1);
 
-    // Straight broad torso, tapered at the waist.
-    c.fillStyle = look.shade;
+    // Shaped torso with soft shading and cloth folds.
     const torso = [
-      [x + 13.5, y + 16.4 + bob],
-      [x + 24, y + 15.2 + bob],
-      [x + 34.5, y + 16.4 + bob],
-      [x + 31.8, y + 30.4 + bob],
-      [x + 24, y + 31.6 + bob],
-      [x + 16.2, y + 30.4 + bob],
+      [x + 14.5, y + 16.9 + bob],
+      [x + 19.2, y + 15.5 + bob],
+      [x + 24, y + 15.1 + bob],
+      [x + 28.8, y + 15.5 + bob],
+      [x + 33.5, y + 16.9 + bob],
+      [x + 33.8, y + 20 + bob],
+      [x + 32.4, y + 23.8 + bob],
+      [x + 31.2, y + 28.2 + bob],
+      [x + 31.4, y + 30.9 + bob],
+      [x + 24, y + 31.9 + bob],
+      [x + 16.6, y + 30.9 + bob],
+      [x + 16.8, y + 28.2 + bob],
+      [x + 15.6, y + 23.8 + bob],
+      [x + 14.2, y + 20 + bob],
     ];
-    poly(c, torso, look.shade);
+    poly(
+      c,
+      torso,
+      grad(x + 14, y + 15 + bob, x + 34, y + 32 + bob, [
+        [0, look.tunicLight],
+        [0.45, look.tunic],
+        [1, look.shade],
+      ]),
+    );
+    strokePoly(torso, outline, 0.85);
     poly(
       c,
       [
-        [x + 15, y + 16.8 + bob],
-        [x + 24, y + 15.8 + bob],
-        [x + 33, y + 16.8 + bob],
-        [x + 30.8, y + 29.6 + bob],
-        [x + 24, y + 30.8 + bob],
-        [x + 17.2, y + 29.6 + bob],
+        [x + 29.2, y + 16.2 + bob],
+        [x + 33.3, y + 17.3 + bob],
+        [x + 33.2, y + 20 + bob],
+        [x + 31.2, y + 28.4 + bob],
+        [x + 29.0, y + 29.2 + bob],
+        [x + 28.6, y + 21 + bob],
       ],
-      look.tunic,
+      'rgba(8,12,16,.16)',
     );
-    strokePoly(torso, outline, 0.9);
+    c.strokeStyle = 'rgba(255,255,255,.18)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(x + 15.7, y + 18.2 + bob);
+    c.quadraticCurveTo(x + 15.3, y + 22 + bob, x + 17.3, y + 27.4 + bob);
+    c.stroke();
 
     if (isPlate) {
       const chest = [
-        [x + 16, y + 18 + bob],
-        [x + 24, y + 16.8 + bob],
-        [x + 32, y + 18 + bob],
-        [x + 30.6, y + 28.8 + bob],
-        [x + 24, y + 30.2 + bob],
-        [x + 17.4, y + 28.8 + bob],
+        [x + 16.6, y + 18.2 + bob],
+        [x + 24, y + 16.6 + bob],
+        [x + 31.4, y + 18.2 + bob],
+        [x + 30.4, y + 24 + bob],
+        [x + 30, y + 28.7 + bob],
+        [x + 24, y + 29.9 + bob],
+        [x + 18, y + 28.7 + bob],
+        [x + 17.6, y + 24 + bob],
       ];
-      poly(c, chest, m.base);
+      poly(
+        c,
+        chest,
+        grad(x + 16, y + 17 + bob, x + 31, y + 30 + bob, [
+          [0, m.light],
+          [0.45, m.base],
+          [1, m.dark],
+        ]),
+      );
       poly(
         c,
         [
-          [x + 16.4, y + 18.3 + bob],
-          [x + 24, y + 17.2 + bob],
-          [x + 24, y + 29.4 + bob],
-          [x + 17.8, y + 28.2 + bob],
+          [x + 17, y + 18.9 + bob],
+          [x + 22.6, y + 17.5 + bob],
+          [x + 23.6, y + 27.2 + bob],
+          [x + 18.4, y + 28.2 + bob],
         ],
-        m.light,
+        'rgba(255,255,255,.28)',
       );
-      strokePoly(chest, m.dark, 1);
+      strokePoly(chest, m.dark, 0.95);
+      // Bevelled neckline.
+      c.strokeStyle = m.trim;
+      c.lineWidth = 1.3;
+      c.beginPath();
+      c.moveTo(x + 18.2, y + 17.6 + bob);
+      c.quadraticCurveTo(x + 24, y + 20.4 + bob, x + 29.8, y + 17.6 + bob);
+      c.stroke();
+      // Center ridge and articulation plates.
       c.strokeStyle = m.accent;
-      c.lineWidth = 1;
+      c.lineWidth = 0.9;
       c.beginPath();
-      c.moveTo(x + 24, y + 17.6 + bob);
-      c.lineTo(x + 24, y + 29.5 + bob);
+      c.moveTo(x + 24, y + 18.8 + bob);
+      c.lineTo(x + 24, y + 29.2 + bob);
       c.stroke();
-      c.strokeStyle = m.dark;
-      c.lineWidth = 0.8;
+      c.lineWidth = 0.75;
       c.beginPath();
-      c.moveTo(x + 18, y + 23 + bob);
-      c.lineTo(x + 30, y + 23 + bob);
-      c.moveTo(x + 18.3, y + 26.2 + bob);
-      c.lineTo(x + 29.7, y + 26.2 + bob);
+      for (const dy of [23.2, 26.2]) {
+        c.moveTo(x + 18.2, y + dy + bob);
+        c.quadraticCurveTo(x + 24, y + dy + 1.3 + bob, x + 29.8, y + dy + bob);
+      }
       c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.4)';
+      c.lineWidth = 0.6;
+      c.beginPath();
+      for (const dy of [23.5, 26.5]) {
+        c.moveTo(x + 18.4, y + dy + bob);
+        c.quadraticCurveTo(x + 24, y + dy + 1.25 + bob, x + 29.6, y + dy + bob);
+      }
+      c.stroke();
+      // Waist trim and rivets.
       c.strokeStyle = m.trim;
       c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(x + 17.2, y + 28.4 + bob);
-      c.lineTo(x + 30.8, y + 28.4 + bob);
+      c.moveTo(x + 17.8, y + 28.5 + bob);
+      c.quadraticCurveTo(x + 24, y + 29.3 + bob, x + 30.2, y + 28.5 + bob);
       c.stroke();
-      for (const rx of [18.6, 29.4]) ((c.fillStyle = m.accent), c.fillRect(rx - 0.6, y + 19.9 + bob, 1.2, 1.2));
+      for (const rx of [18.9, 29.1]) {
+        ellipse(c, x + rx, y + 20.2 + bob, 0.95, 0.95, m.dark);
+        ellipse(c, x + rx, y + 20.2 + bob, 0.6, 0.6, m.accent);
+      }
       if (armor === 'steel') {
         poly(
           c,
           [
-            [x + 24, y + 19.4 + bob],
-            [x + 27, y + 22.4 + bob],
-            [x + 24, y + 26.6 + bob],
-            [x + 21, y + 22.4 + bob],
+            [x + 24, y + 19.8 + bob],
+            [x + 27.2, y + 23 + bob],
+            [x + 24, y + 27.4 + bob],
+            [x + 20.8, y + 23 + bob],
           ],
-          '#4d79a8',
+          '#3f6a9a',
         );
-        c.fillStyle = '#a7d2f2';
-        c.fillRect(x + 23.4, y + 21.6 + bob, 1.2, 1.8);
+        poly(
+          c,
+          [
+            [x + 24, y + 20.7 + bob],
+            [x + 26.3, y + 23 + bob],
+            [x + 24, y + 26.2 + bob],
+            [x + 21.7, y + 23 + bob],
+          ],
+          '#5b8fc4',
+        );
+        ellipse(c, x + 23.2, y + 22 + bob, 0.9, 1.2, 'rgba(255,255,255,.55)');
       } else if (armor === 'antidragon') {
         c.strokeStyle = '#dda05b';
         c.lineWidth = 0.9;
         for (const [dy, hh] of [
-          [21, 4],
-          [24.2, 4.6],
-          [27, 5],
+          [21.4, 3.8],
+          [24.4, 4.4],
+          [27.1, 4.8],
         ]) {
           c.beginPath();
           c.moveTo(x + 24 - hh, y + dy + bob);
-          c.lineTo(x + 24, y + dy + 1.7 + bob);
+          c.lineTo(x + 24, y + dy + 1.6 + bob);
           c.lineTo(x + 24 + hh, y + dy + bob);
           c.stroke();
         }
         poly(
           c,
           [
-            [x + 24, y + 19.3 + bob],
-            [x + 27, y + 22.2 + bob],
-            [x + 24, y + 27.2 + bob],
-            [x + 21, y + 22.2 + bob],
+            [x + 24, y + 19.6 + bob],
+            [x + 27.2, y + 22.6 + bob],
+            [x + 24, y + 27.8 + bob],
+            [x + 20.8, y + 22.6 + bob],
           ],
           '#e3b35f',
         );
         poly(
           c,
           [
-            [x + 24, y + 21 + bob],
-            [x + 25.6, y + 22.6 + bob],
-            [x + 24, y + 25.4 + bob],
-            [x + 22.4, y + 22.6 + bob],
+            [x + 24, y + 21.3 + bob],
+            [x + 25.7, y + 23 + bob],
+            [x + 24, y + 25.9 + bob],
+            [x + 22.3, y + 23 + bob],
           ],
           '#f08b36',
         );
+        ellipse(c, x + 23.3, y + 22.3 + bob, 0.75, 1, 'rgba(255,240,200,.7)');
       }
     } else if (!trader && armor === 'leather') {
+      const vest = [
+        [x + 16.8, y + 18 + bob],
+        [x + 24, y + 16.8 + bob],
+        [x + 31.3, y + 18 + bob],
+        [x + 30.2, y + 28.8 + bob],
+        [x + 24, y + 30 + bob],
+        [x + 17.8, y + 28.8 + bob],
+      ];
+      poly(
+        c,
+        vest,
+        grad(x + 16, y + 17 + bob, x + 31, y + 30 + bob, [
+          [0, '#b07a48'],
+          [0.5, '#8f5b34'],
+          [1, '#6a4427'],
+        ]),
+      );
       poly(
         c,
         [
-          [x + 16.8, y + 18 + bob],
-          [x + 24, y + 17 + bob],
-          [x + 31.4, y + 18 + bob],
-          [x + 30.4, y + 28.8 + bob],
+          [x + 24, y + 16.8 + bob],
+          [x + 31.3, y + 18 + bob],
+          [x + 30.2, y + 28.8 + bob],
           [x + 24, y + 30 + bob],
-          [x + 17.8, y + 28.8 + bob],
         ],
-        '#8f5b34',
+        'rgba(60,32,14,.22)',
       );
-      c.fillStyle = '#7c4d2b';
-      c.beginPath();
-      c.moveTo(x + 24, y + 17 + bob);
-      c.lineTo(x + 31.4, y + 18 + bob);
-      c.lineTo(x + 30.4, y + 28.8 + bob);
-      c.lineTo(x + 24, y + 30 + bob);
-      c.closePath();
-      c.fill();
+      strokePoly(vest, '#55341d', 0.8);
       c.strokeStyle = '#55341d';
-      c.lineWidth = 1.8;
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(x + 17.8, y + 18.8 + bob);
-      c.lineTo(x + 30, y + 27.6 + bob);
+      c.moveTo(x + 18, y + 18.8 + bob);
+      c.quadraticCurveTo(x + 23.4, y + 23 + bob, x + 29.8, y + 27.4 + bob);
       c.stroke();
-      c.strokeStyle = '#d9b77b';
+      c.strokeStyle = '#e3c186';
       c.lineWidth = 0.9;
-      c.setLineDash([1.8, 1.8]);
+      c.setLineDash([1.8, 1.9]);
       c.beginPath();
-      c.moveTo(x + 18.4, y + 21 + bob);
-      c.lineTo(x + 18.4, y + 28 + bob);
-      c.moveTo(x + 29.4, y + 21 + bob);
-      c.lineTo(x + 29.4, y + 28 + bob);
+      c.moveTo(x + 18.5, y + 20.8 + bob);
+      c.quadraticCurveTo(x + 18.2, y + 24.6 + bob, x + 18.7, y + 28 + bob);
+      c.moveTo(x + 29.4, y + 20.8 + bob);
+      c.quadraticCurveTo(x + 29.7, y + 24.6 + bob, x + 29.2, y + 28 + bob);
       c.stroke();
       c.setLineDash([]);
-      c.fillStyle = '#e0bd7c';
-      c.fillRect(x + 21.2, y + 20.8 + bob, 1.5, 1.5);
-      c.fillRect(x + 27.3, y + 20.8 + bob, 1.5, 1.5);
+      for (const [stitchX, stitchY] of [
+        [21.2, 21],
+        [27.2, 21],
+        [21.4, 26.4],
+        [27, 26.4],
+      ]) {
+        ellipse(c, x + stitchX, y + stitchY + bob, 0.8, 0.8, '#e0bd7c');
+        ellipse(c, x + stitchX - 0.2, y + stitchY - 0.2 + bob, 0.35, 0.35, '#fff1c9');
+      }
       c.strokeStyle = look.trim;
       c.lineWidth = 1.4;
       c.beginPath();
-      c.moveTo(x + 17.6, y + 28.2 + bob);
-      c.lineTo(x + 30.6, y + 28.2 + bob);
+      c.moveTo(x + 17.7, y + 28.4 + bob);
+      c.quadraticCurveTo(x + 24, y + 29.4 + bob, x + 30.3, y + 28.4 + bob);
       c.stroke();
     } else {
+      // Soft V-neck collar with linen undershirt and lacing.
       poly(
         c,
         [
-          [x + 20, y + 16.5 + bob],
-          [x + 28, y + 16.5 + bob],
-          [x + 24, y + 21.8 + bob],
+          [x + 20.2, y + 15.4 + bob],
+          [x + 27.8, y + 15.4 + bob],
+          [x + 24, y + 21.2 + bob],
         ],
         look.trim,
       );
       poly(
         c,
         [
-          [x + 24, y + 19.6 + bob],
-          [x + 22, y + 17 + bob],
-          [x + 24, y + 17.8 + bob],
-          [x + 26, y + 17 + bob],
+          [x + 20.9, y + 15.7 + bob],
+          [x + 27.1, y + 15.7 + bob],
+          [x + 24, y + 19.8 + bob],
         ],
-        look.tunicLight,
+        '#e6dbc4',
+      );
+      poly(
+        c,
+        [
+          [x + 22.6, y + 15.7 + bob],
+          [x + 27.1, y + 15.7 + bob],
+          [x + 24, y + 19.8 + bob],
+        ],
+        '#cdbfa4',
       );
       c.strokeStyle = look.shade;
-      c.lineWidth = 0.9;
+      c.lineWidth = 0.85;
       c.beginPath();
-      c.moveTo(x + 24, y + 21.4 + bob);
-      c.lineTo(x + 24, y + 28.8 + bob);
+      c.moveTo(x + 24, y + 20 + bob);
+      c.lineTo(x + 24, y + 28.4 + bob);
+      c.stroke();
+      c.strokeStyle = look.tunicLight;
+      c.lineWidth = 0.7;
+      for (const dy of [22.2, 24.4, 26.6]) {
+        c.beginPath();
+        c.moveTo(x + 22.6, y + dy + bob);
+        c.lineTo(x + 25.4, y + dy + bob);
+        c.stroke();
+      }
+      c.strokeStyle = 'rgba(0,0,0,.14)';
+      c.lineWidth = 0.8;
+      c.beginPath();
+      c.moveTo(x + 19.2, y + 22 + bob);
+      c.quadraticCurveTo(x + 18.8, y + 25 + bob, x + 19.8, y + 27.6 + bob);
+      c.moveTo(x + 28.8, y + 22 + bob);
+      c.quadraticCurveTo(x + 29.2, y + 25 + bob, x + 28.2, y + 27.6 + bob);
       c.stroke();
     }
 
     // Buckle belt on light outfits.
     if (!isPlate) {
-      c.fillStyle = '#4a3323';
-      c.fillRect(x + 16, y + 28.4 + bob, 16, 3.2);
-      c.fillStyle = look.trim;
-      c.fillRect(x + 22.6, y + 28 + bob, 3, 4);
+      c.fillStyle = '#42301f';
+      c.beginPath();
+      c.moveTo(x + 16.4, y + 28.3 + bob);
+      c.lineTo(x + 31.6, y + 28.3 + bob);
+      c.lineTo(x + 31.4, y + 31.2 + bob);
+      c.quadraticCurveTo(x + 24, y + 32.2 + bob, x + 16.6, y + 31.2 + bob);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = '#2a1d13';
+      c.lineWidth = 0.6;
+      c.stroke();
+      c.strokeStyle = '#6a4c33';
+      c.lineWidth = 0.6;
+      c.beginPath();
+      c.moveTo(x + 17.4, y + 29.2 + bob);
+      c.quadraticCurveTo(x + 24, y + 29.9 + bob, x + 30.6, y + 29.2 + bob);
+      c.stroke();
+      const bk = [
+        [x + 22.2, y + 27.7 + bob],
+        [x + 25.8, y + 27.7 + bob],
+        [x + 26, y + 32 + bob],
+        [x + 22, y + 32 + bob],
+      ];
+      poly(c, bk, look.trim);
+      strokePoly(bk, '#3a2818', 0.6);
+      poly(
+        c,
+        [
+          [x + 23.1, y + 28.7 + bob],
+          [x + 24.9, y + 28.7 + bob],
+          [x + 25, y + 31 + bob],
+          [x + 23, y + 31 + bob],
+        ],
+        '#3b2a1b',
+      );
+      c.fillStyle = '#f1dea6';
+      c.fillRect(x + 23.6, y + 28.4 + bob, 0.8, 1.0);
     }
 
-    // Long straight arms with large square hands.
+    // Tapered arms with elbow folds, wrist guards, and shaped hands.
     for (const side of [-1, 1]) {
       const sw = side * swing;
-      const sx = x + 24 + side * 11.5 + sw * 0.55,
-        top = y + 17 + bob;
-      const arm = [
-        [sx - 3, top],
-        [sx + 3, top],
-        [sx + 3.2 + sw * 0.15, top + 17],
-        [sx - 2.8 + sw * 0.15, top + 17],
+      const shoulderX = x + 24 + side * 10.4 + sw * 0.45;
+      const top = y + 17.2 + bob;
+      const elbowX = shoulderX + side * 0.4 + sw * 0.2;
+      const wristX = shoulderX + side * 0.3 + sw * 0.5;
+      const sleeve = [
+        [shoulderX - 2.7, top],
+        [shoulderX + 2.7, top],
+        [elbowX + 2.9, top + 8.2],
+        [wristX + 2.4, top + 15.4],
+        [wristX - 2.5, top + 15.4],
+        [elbowX - 2.8, top + 8.2],
       ];
-      poly(c, arm, look.sleeve);
-      strokePoly(arm, outline, 0.85);
-      c.fillStyle = 'rgba(0,0,0,.1)';
-      c.fillRect(sx + (side < 0 ? 1.2 : -2.6) + sw * 0.1, top + 1, 1.4, 14.8);
+      poly(
+        c,
+        sleeve,
+        grad(shoulderX - 2.7, top, shoulderX + 2.7, top + 15.4, [
+          [0, shadeColor(look.sleeve, 22)],
+          [0.45, look.sleeve],
+          [1, shadeColor(look.sleeve, -26)],
+        ]),
+      );
+      strokePoly(sleeve, outline, 0.8);
+      c.strokeStyle = 'rgba(0,0,0,.2)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(elbowX - side * 1.5, top + 7.9);
+      c.quadraticCurveTo(elbowX + side * 0.2, top + 8.8, elbowX + side * 2.2, top + 7.5);
+      c.stroke();
       if (isPlate) {
-        if (armor === 'steel') {
-          c.fillStyle = '#8fa4b8';
-          c.fillRect(sx - 3.1, top + 11.4, 6.2, 5.2);
-          c.fillStyle = '#e4eef6';
-          c.fillRect(sx + (side < 0 ? -2.5 : 1.2), top + 11.6, 1.4, 4.8);
-          c.fillStyle = '#d3b66d';
-          c.fillRect(sx - 3.1, top + 16, 6.2, 0.9);
-        } else if (armor === 'antidragon') {
-          c.fillStyle = '#5b2326';
-          c.fillRect(sx - 3.1, top + 11.4, 6.2, 5.2);
-          c.fillStyle = '#a94637';
-          c.fillRect(sx - 2.7, top + 11.6, 5.4, 3.6);
-          c.fillStyle = '#e3b35f';
-          c.fillRect(sx - 3.1, top + 15.7, 6.2, 1.1);
-        } else {
-          c.fillStyle = '#7f8d93';
-          c.fillRect(sx - 3.1, top + 11.4, 6.2, 5.2);
-          c.fillStyle = '#b8c4c7';
-          c.fillRect(sx + (side < 0 ? -2.5 : 1.2), top + 11.6, 1.4, 4.8);
-        }
+        const vg =
+          armor === 'steel'
+            ? { c: '#8fa4b8', l: '#e4eef6', d: '#54677a', tr: '#d3b66d' }
+            : armor === 'antidragon'
+              ? { c: '#5b2326', l: '#a94637', d: '#35141a', tr: '#e3b35f' }
+              : { c: '#7f8d93', l: '#c2ced1', d: '#57646b', tr: '#cdb783' };
+        const guard = [
+          [elbowX - 2.9, top + 10.6],
+          [elbowX + 2.9, top + 10.6],
+          [wristX + 2.7, top + 15.4],
+          [wristX - 2.8, top + 15.4],
+        ];
+        poly(
+          c,
+          guard,
+          grad(elbowX - 2.9, top + 10.6, elbowX + 2.9, top + 15.4, [
+            [0, vg.l],
+            [0.5, vg.c],
+            [1, vg.d],
+          ]),
+        );
+        strokePoly(guard, vg.d, 0.7);
+        c.strokeStyle = vg.tr;
+        c.lineWidth = 0.85;
+        c.beginPath();
+        c.moveTo(wristX - 2.6, top + 14.7);
+        c.lineTo(wristX + 2.5, top + 14.7);
+        c.stroke();
       } else if (!trader && armor === 'leather') {
-        c.fillStyle = '#5d3a22';
-        c.fillRect(sx - 3, top + 12.4, 6, 1.4);
+        const bracer = [
+          [elbowX - 2.9, top + 11.6],
+          [elbowX + 2.9, top + 11.6],
+          [wristX + 2.6, top + 15.4],
+          [wristX - 2.7, top + 15.4],
+        ];
+        poly(c, bracer, '#6a4429');
+        strokePoly(bracer, '#452b18', 0.7);
+        c.strokeStyle = '#d9b77b';
+        c.lineWidth = 0.7;
+        c.beginPath();
+        c.moveTo(elbowX - 2.6, top + 13.1);
+        c.lineTo(wristX + 2.3, top + 13.1);
+        c.moveTo(elbowX - 2.8, top + 14.4);
+        c.lineTo(wristX + 2.5, top + 14.4);
+        c.stroke();
+        ellipse(c, (elbowX + wristX) / 2, top + 13.75, 0.7, 0.7, '#e0bd7c');
+      } else if (!trader) {
+        c.strokeStyle = look.trim;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(wristX - 2.5, top + 14.6);
+        c.lineTo(wristX + 2.4, top + 14.6);
+        c.stroke();
       }
-      const hx2 = sx + side * 0.55 + sw * 0.15,
-        hy2 = top + 17.1;
-      const hand = [
-        [hx2 - 3.1, hy2],
-        [hx2 + 3.1, hy2],
-        [hx2 + 3.1, hy2 + 5.8],
-        [hx2 - 3.1, hy2 + 5.8],
-      ];
-      poly(c, hand, skin);
-      strokePoly(hand, '#3c2c22aa', 0.85);
-      c.fillStyle = skinShade;
-      c.fillRect(hx2 + side * 1.2, hy2 + 0.4, 1.4, 5);
-      c.fillStyle = skinLight;
-      c.fillRect(hx2 + (side < 0 ? -2.5 : 1.2), hy2 + 0.4, 1.3, 2.2);
+      // Rounded hand with thumb, finger lines, and soft highlight.
+      const hx2 = wristX + side * 0.45 + sw * 0.1,
+        hy2 = top + 15.6;
+      c.fillStyle = grad(hx2 - 2.7, hy2, hx2 + 2.5, hy2 + 6, [
+        [0, skinLight],
+        [0.45, skin],
+        [1, skinShade],
+      ]);
+      c.beginPath();
+      c.moveTo(hx2 - 2.6, hy2 + 0.5);
+      c.quadraticCurveTo(hx2, hy2 - 0.6, hx2 + 2.6, hy2 + 0.5);
+      c.lineTo(hx2 + 2.85, hy2 + 3.3);
+      c.quadraticCurveTo(hx2 + 2.3, hy2 + 5.8, hx2 + 0.2, hy2 + 6.1);
+      c.quadraticCurveTo(hx2 - 2.4, hy2 + 5.7, hx2 - 2.75, hy2 + 3.1);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = '#3c2c22aa';
+      c.lineWidth = 0.75;
+      c.stroke();
+      // Thumb sits on the inner side of the hand.
+      ellipse(c, hx2 - side * 2.45, hy2 + 2.4, 1.25, 1.85, skinShade);
+      ellipse(c, hx2 - side * 2.35, hy2 + 2.2, 0.85, 1.4, skin);
+      c.strokeStyle = 'rgba(120,78,52,.75)';
+      c.lineWidth = 0.6;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(hx2 - side * 0.55, hy2 + 3.5);
+      c.lineTo(hx2 - side * 0.5, hy2 + 5.5);
+      c.moveTo(hx2 + side * 0.85, hy2 + 3.3);
+      c.lineTo(hx2 + side * 0.85, hy2 + 5.2);
+      c.stroke();
+      ellipse(c, hx2 + (side < 0 ? -0.9 : 0.9), hy2 + 1.5, 1.15, 1.45, 'rgba(255,240,220,.35)');
     }
 
-    // Classic kite shield in the off-hand.
+    // Curved kite shield in the off-hand.
     if (!trader && armor !== 'cloth') {
       const sh =
         armor === 'steel'
-          ? { outer: '#5a6f83', face: '#b8c9d8', edge: '#d3b66d', boss: '#4d79a8' }
+          ? { outer: '#4f6377', face: '#b8c9d8', light: '#eaf2f9', edge: '#d3b66d', boss: '#4d79a8' }
           : armor === 'antidragon'
-            ? { outer: '#3d171d', face: '#7f2b27', edge: '#e3b35f', boss: '#f08b36' }
+            ? { outer: '#35141a', face: '#8a2f29', light: '#c9583f', edge: '#e3b35f', boss: '#f08b36' }
             : armor === 'iron'
-              ? { outer: '#56666e', face: '#99a6ab', edge: '#cdb783', boss: '#e4eded' }
-              : { outer: '#55341d', face: '#84532f', edge: '#d3b176', boss: '#e0bd7c' };
-      const bx = x + 10.4,
-        by = y + 27 + bob;
+              ? { outer: '#4d5c64', face: '#99a6ab', light: '#d7e2e3', edge: '#cdb783', boss: '#e4eded' }
+              : { outer: '#4f301b', face: '#8a5732', light: '#b07a48', edge: '#d3b176', boss: '#e0bd7c' };
+      const bx = x + 10.1,
+        by = y + 27.1 + bob;
       const outer = [
-        [bx - 4.6, by - 6],
-        [bx + 3.4, by - 6],
-        [bx + 4, by + 2],
-        [bx - 0.4, by + 9],
-        [bx - 5, by + 2],
+        [bx - 4.4, by - 5.6],
+        [bx, by - 7],
+        [bx + 4.4, by - 5.6],
+        [bx + 4.7, by + 0.9],
+        [bx + 2.7, by + 5.8],
+        [bx, by + 9.5],
+        [bx - 2.7, by + 5.8],
+        [bx - 4.7, by + 0.9],
       ];
       const inner = [
-        [bx - 3.7, by - 5.2],
-        [bx + 2.6, by - 5.2],
-        [bx + 3.1, by + 1.7],
-        [bx - 0.4, by + 7.5],
-        [bx - 4.1, by + 1.7],
+        [bx - 3.5, by - 4.9],
+        [bx, by - 6],
+        [bx + 3.5, by - 4.9],
+        [bx + 3.8, by + 0.8],
+        [bx + 2.1, by + 5.2],
+        [bx, by + 8.1],
+        [bx - 2.1, by + 5.2],
+        [bx - 3.8, by + 0.8],
       ];
       poly(c, outer, sh.outer);
-      poly(c, inner, sh.face);
-      strokePoly(inner, sh.edge, 1);
-      c.fillStyle = sh.boss;
-      c.fillRect(bx - 1.4, by - 0.7, 2.2, 2.4);
+      poly(
+        c,
+        inner,
+        grad(bx - 3.5, by - 6, bx + 3.5, by + 7, [
+          [0, sh.light],
+          [0.45, sh.face],
+          [1, sh.outer],
+        ]),
+      );
+      strokePoly(inner, sh.edge, 1.05);
+      // Soft diagonal sheen across the face.
+      poly(
+        c,
+        [
+          [bx - 3.2, by - 4.2],
+          [bx - 0.6, by - 5.4],
+          [bx + 0.5, by + 1.2],
+          [bx - 2.2, by + 2.4],
+        ],
+        'rgba(255,255,255,.2)',
+      );
+      // Raised boss with highlight.
+      ellipse(c, bx, by + 0.4, 1.85, 2.2, sh.outer);
+      ellipse(c, bx, by + 0.3, 1.4, 1.75, sh.boss);
+      ellipse(c, bx - 0.45, by - 0.35, 0.55, 0.75, 'rgba(255,255,255,.7)');
+      // Center and cross bands.
       c.strokeStyle = sh.edge;
-      c.lineWidth = 0.8;
+      c.lineWidth = 0.75;
       c.beginPath();
-      c.moveTo(bx - 0.4, by - 4.8);
-      c.lineTo(bx - 0.4, by + 6.4);
-      c.moveTo(bx - 3.4, by + 0.2);
-      c.lineTo(bx + 2.4, by + 0.2);
+      c.moveTo(bx, by - 5.6);
+      c.lineTo(bx, by - 2.2);
+      c.moveTo(bx, by + 2.8);
+      c.lineTo(bx, by + 7.4);
+      c.moveTo(bx - 3.1, by + 0.5);
+      c.lineTo(bx - 1.9, by + 0.5);
+      c.moveTo(bx + 1.9, by + 0.5);
+      c.lineTo(bx + 3.1, by + 0.5);
+      c.stroke();
+      // Rim rivets.
+      for (const [rx, ry] of [
+        [-3.1, -4.3],
+        [3.1, -4.3],
+        [-3.3, 0.9],
+        [3.3, 0.9],
+      ]) {
+        ellipse(c, bx + rx, by + ry, 0.55, 0.55, sh.edge);
+      }
+      // Curved top rim highlight.
+      c.strokeStyle = 'rgba(255,255,255,.5)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(bx - 3.9, by - 4.8);
+      c.quadraticCurveTo(bx, by - 7.6, bx + 3.9, by - 4.8);
       c.stroke();
     }
 
-    // Flat blocky shoulder pads.
-    for (const sx of [13, 35]) {
+    // Layered, rounded shoulder guards.
+    for (const sx of [14, 34]) {
       const side = sx < 24 ? -1 : 1;
       if (isPlate) {
         if (armor === 'antidragon') {
           poly(
             c,
             [
-              [x + sx + side * 2, y + 17.6 + bob],
-              [x + sx + side * 7, y + 12 + bob],
-              [x + sx + side * 5.2, y + 18.6 + bob],
+              [x + sx + side * 2.2, y + 17.4 + bob],
+              [x + sx + side * 6.4, y + 11.6 + bob],
+              [x + sx + side * 4.6, y + 18 + bob],
             ],
             '#e3b35f',
           );
-          const pad = [
-            [x + sx - 5.2, y + 16.8 + bob],
-            [x + sx + 5.2, y + 16.8 + bob],
-            [x + sx + 4.2, y + 22 + bob],
-            [x + sx - 4.2, y + 22 + bob],
-          ];
-          poly(c, pad, '#5b2326');
-          strokePoly(pad, '#e3b35f', 1);
-          poly(
-            c,
-            [
-              [x + sx - 4.4, y + 17.3 + bob],
-              [x + sx + 4.4, y + 17.3 + bob],
-              [x + sx + 3.4, y + 20 + bob],
-              [x + sx - 3.4, y + 20 + bob],
-            ],
-            '#a94637',
-          );
-          c.fillStyle = '#f08b36';
-          c.fillRect(x + sx - 0.8, y + 20 + bob, 1.6, 1.6);
-        } else {
-          const pad = [
-            [x + sx - 5.4, y + 16.8 + bob],
-            [x + sx + 5.4, y + 16.8 + bob],
-            [x + sx + 4.3, y + 22.2 + bob],
-            [x + sx - 4.3, y + 22.2 + bob],
-          ];
-          poly(c, pad, armor === 'steel' ? '#5a6f83' : '#56666e');
-          strokePoly(pad, outline, 0.8);
-          poly(
-            c,
-            [
-              [x + sx - 4.7, y + 17.2 + bob],
-              [x + sx + 4.7, y + 17.2 + bob],
-              [x + sx + 3.7, y + 21.6 + bob],
-              [x + sx - 3.7, y + 21.6 + bob],
-            ],
-            armor === 'steel' ? '#b8c9d8' : '#99a6ab',
-          );
-          poly(
-            c,
-            [
-              [x + sx - 4, y + 17.5 + bob],
-              [x + sx + 4, y + 17.5 + bob],
-              [x + sx + 3, y + 19.6 + bob],
-              [x + sx - 3, y + 19.6 + bob],
-            ],
-            armor === 'steel' ? '#e4eef6' : '#c2ced1',
-          );
-          c.strokeStyle = m.trim;
-          c.lineWidth = 1;
+          c.strokeStyle = '#a9772f';
+          c.lineWidth = 0.6;
           c.beginPath();
-          c.moveTo(x + sx - 3.8, y + 21.6 + bob);
-          c.lineTo(x + sx + 3.8, y + 21.6 + bob);
+          c.moveTo(x + sx + side * 2.6, y + 17 + bob);
+          c.lineTo(x + sx + side * 5.6, y + 13 + bob);
           c.stroke();
-          c.fillStyle = m.accent;
-          c.fillRect(x + sx - 0.6, y + 20 + bob, 1.2, 1.2);
         }
+        const pad =
+          armor === 'antidragon'
+            ? { light: '#c9583f', base: '#8a2f29', dark: '#42191f', edge: '#e3b35f', dot: '#f08b36' }
+            : armor === 'steel'
+              ? { light: '#e4eef6', base: '#b8c9d8', dark: '#53687d', edge: '#d3b66d', dot: '#4d79a8' }
+              : { light: '#c2ced1', base: '#99a6ab', dark: '#56666e', edge: '#d8b46a', dot: '#e9f1f1' };
+        const outerPad = [
+          [x + sx - 4.4, y + 19 + bob],
+          [x + sx - 3.4, y + 16.5 + bob],
+          [x + sx - 0.6, y + 15.5 + bob],
+          [x + sx + 2.8, y + 15.9 + bob],
+          [x + sx + 4.4, y + 18 + bob],
+          [x + sx + 4.2, y + 21.6 + bob],
+          [x + sx - 3.9, y + 21.6 + bob],
+        ];
+        poly(
+          c,
+          outerPad,
+          grad(x + sx - 4.4, y + 15.5 + bob, x + sx + 4.4, y + 21.6 + bob, [
+            [0, pad.light],
+            [0.5, pad.base],
+            [1, pad.dark],
+          ]),
+        );
+        strokePoly(outerPad, pad.dark, 0.8);
+        // Raised top plate catches the light.
+        poly(
+          c,
+          [
+            [x + sx - 3.3, y + 17 + bob],
+            [x + sx - 0.5, y + 16.2 + bob],
+            [x + sx + 2.8, y + 16.5 + bob],
+            [x + sx + 3.6, y + 18.2 + bob],
+            [x + sx - 0.2, y + 17.8 + bob],
+            [x + sx - 3.4, y + 18.6 + bob],
+          ],
+          'rgba(255,255,255,.32)',
+        );
+        c.strokeStyle = pad.edge;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(x + sx - 3.9, y + 21.2 + bob);
+        c.quadraticCurveTo(x + sx, y + 22.1 + bob, x + sx + 3.9, y + 21.2 + bob);
+        c.stroke();
+        ellipse(c, x + sx, y + 19.6 + bob, 0.85, 0.85, pad.dark);
+        ellipse(c, x + sx, y + 19.6 + bob, 0.55, 0.55, pad.dot);
       } else if (!trader && armor === 'leather') {
         const pad = [
-          [x + sx - 4.4, y + 16.8 + bob],
-          [x + sx + 4.4, y + 16.8 + bob],
-          [x + sx + 3.8, y + 21.4 + bob],
-          [x + sx - 3.8, y + 21.4 + bob],
+          [x + sx - 4, y + 18.8 + bob],
+          [x + sx - 2.6, y + 16.6 + bob],
+          [x + sx + 0.4, y + 15.9 + bob],
+          [x + sx + 3.4, y + 16.8 + bob],
+          [x + sx + 4, y + 19 + bob],
+          [x + sx + 3.4, y + 21.5 + bob],
+          [x + sx - 3.4, y + 21.5 + bob],
         ];
-        poly(c, pad, '#7a4b2b');
+        poly(
+          c,
+          pad,
+          grad(x + sx - 4, y + 16 + bob, x + sx + 4, y + 21.5 + bob, [
+            [0, '#a06c3e'],
+            [0.5, '#7a4b2b'],
+            [1, '#5a361d'],
+          ]),
+        );
         strokePoly(pad, outline, 0.8);
-        c.fillStyle = '#b07b49';
-        c.fillRect(x + sx - 3.2, y + 17.3 + bob, 6.4, 1.5);
-        c.fillStyle = '#e0bd7c';
-        c.fillRect(x + sx - 0.6, y + 19.8 + bob, 1.2, 1.2);
+        c.strokeStyle = '#e0bd7c';
+        c.lineWidth = 0.7;
+        c.setLineDash([1.4, 1.4]);
+        c.beginPath();
+        c.moveTo(x + sx - 3, y + 20.4 + bob);
+        c.quadraticCurveTo(x + sx, y + 21.2 + bob, x + sx + 3.2, y + 20.4 + bob);
+        c.stroke();
+        c.setLineDash([]);
+        ellipse(c, x + sx, y + 18.6 + bob, 0.8, 0.8, '#e0bd7c');
+      } else if (!trader) {
+        // Rolled shoulder seam on cloth tunics.
+        c.strokeStyle = look.shade;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(x + sx - 2.8, y + 17.6 + bob);
+        c.quadraticCurveTo(x + sx, y + 19 + bob, x + sx + 2.8, y + 17.6 + bob);
+        c.stroke();
       }
     }
 
-    // Neck, small blocky ears, and classic low-poly head.
-    c.fillStyle = skinShade;
-    c.fillRect(x + 21.4, y + 13.4 + bob, 5.2, 4);
-    c.fillStyle = skin;
-    c.fillRect(x + 16.7, y + 9.8 + bob, 1.9, 2.8);
-    c.fillRect(x + 29.4, y + 9.8 + bob, 1.9, 2.8);
-    c.strokeStyle = '#4a342566';
-    c.lineWidth = 0.8;
-    c.strokeRect(x + 16.7, y + 9.8 + bob, 1.9, 2.8);
-    c.strokeRect(x + 29.4, y + 9.8 + bob, 1.9, 2.8);
+    // Neck, ears, and a rounded head with soft skin gradients.
+    poly(
+      c,
+      [
+        [x + 21.2, y + 13 + bob],
+        [x + 26.8, y + 13 + bob],
+        [x + 27.2, y + 16.9 + bob],
+        [x + 24, y + 18 + bob],
+        [x + 20.8, y + 16.9 + bob],
+      ],
+      grad(x + 21, y + 13 + bob, x + 27, y + 18 + bob, [
+        [0, '#a8744c'],
+        [1, '#8f5f3c'],
+      ]),
+    );
+    for (const earX of [x + 17.4, x + 30.6]) {
+      ellipse(c, earX, y + 10.8 + bob, 1.35, 2.1, skinShade);
+      ellipse(c, earX, y + 10.7 + bob, 0.85, 1.45, skin);
+      c.strokeStyle = '#9c6a46';
+      c.lineWidth = 0.6;
+      c.beginPath();
+      c.moveTo(earX + (earX < x + 24 ? 0.2 : -0.2), y + 9.7 + bob);
+      c.quadraticCurveTo(earX + (earX < x + 24 ? -0.2 : 0.2), y + 10.8 + bob, earX, y + 11.8 + bob);
+      c.stroke();
+    }
     const head = [
-      [x + 19, y + 3.6 + bob],
-      [x + 29, y + 3.6 + bob],
-      [x + 30.2, y + 5 + bob],
-      [x + 30.4, y + 10.4 + bob],
-      [x + 29.4, y + 13.3 + bob],
-      [x + 27.4, y + 15.4 + bob],
+      [x + 20.2, y + 3.4 + bob],
+      [x + 24, y + 2.9 + bob],
+      [x + 27.8, y + 3.4 + bob],
+      [x + 29.7, y + 5.3 + bob],
+      [x + 30.2, y + 8.8 + bob],
+      [x + 29.8, y + 11.8 + bob],
+      [x + 28.5, y + 14.1 + bob],
+      [x + 26.4, y + 15.7 + bob],
       [x + 24, y + 16.2 + bob],
-      [x + 20.6, y + 15.4 + bob],
-      [x + 18.6, y + 13.3 + bob],
-      [x + 17.6, y + 10.4 + bob],
-      [x + 17.8, y + 5 + bob],
+      [x + 21.6, y + 15.7 + bob],
+      [x + 19.5, y + 14.1 + bob],
+      [x + 18.2, y + 11.8 + bob],
+      [x + 17.8, y + 8.8 + bob],
+      [x + 18.3, y + 5.3 + bob],
     ];
-    poly(c, head, skin);
+    poly(
+      c,
+      head,
+      grad(x + 18, y + 3 + bob, x + 30, y + 16 + bob, [
+        [0, skinLight],
+        [0.42, skin],
+        [1, '#c08a5d'],
+      ]),
+    );
+    // Cheek core shadow and soft jaw light.
     poly(
       c,
       [
-        [x + 28.3, y + 4.9 + bob],
-        [x + 29.6, y + 5.3 + bob],
-        [x + 29.8, y + 10.3 + bob],
-        [x + 29, y + 13.1 + bob],
-        [x + 27.3, y + 15.1 + bob],
-        [x + 26.8, y + 12.6 + bob],
-        [x + 27.9, y + 10 + bob],
+        [x + 28.2, y + 5.6 + bob],
+        [x + 29.4, y + 5.8 + bob],
+        [x + 29.8, y + 8.8 + bob],
+        [x + 29.4, y + 11.6 + bob],
+        [x + 28.2, y + 13.8 + bob],
+        [x + 26.6, y + 15.2 + bob],
+        [x + 26.4, y + 12.4 + bob],
+        [x + 27.4, y + 10.2 + bob],
+        [x + 27.6, y + 7.4 + bob],
       ],
-      '#c68f63',
+      'rgba(160,100,62,.34)',
     );
     poly(
       c,
       [
-        [x + 20, y + 13.8 + bob],
-        [x + 28, y + 13.8 + bob],
-        [x + 27, y + 15.4 + bob],
+        [x + 20.4, y + 13.6 + bob],
+        [x + 27.6, y + 13.6 + bob],
+        [x + 26.8, y + 15.4 + bob],
         [x + 24, y + 16 + bob],
-        [x + 21, y + 15.4 + bob],
+        [x + 21.2, y + 15.4 + bob],
       ],
-      skinLight,
+      'rgba(246,205,166,.45)',
     );
-    strokePoly(head, '#4a342566', 0.9);
-
-    // Simple OSRS face: small dark eyes, strong angular nose, flat mouth.
-    for (const dx of [-2.4, 2.4]) {
-      if (blink) {
-        c.fillStyle = '#34271f';
-        c.fillRect(x + 24 + dx - 1.1, y + 10.1 + bob, 2.2, 0.8);
-      } else {
-        c.fillStyle = '#2b2520';
-        c.fillRect(x + 24 + dx - 0.7, y + 9.2 + bob, 1.4, 2.4);
-        c.fillStyle = '#4b4036';
-        c.fillRect(x + 24 + dx - 0.2, y + 9.6 + bob, 0.7, 0.7);
-      }
-      c.fillStyle = '#4a352b';
-      c.fillRect(x + 24 + dx - 1.6, y + 8.1 + bob, 3.2, 0.8);
-    }
-    poly(
-      c,
-      [
-        [x + 23.5, y + 9.5 + bob],
-        [x + 24.9, y + 9.5 + bob],
-        [x + 25.5, y + 13.2 + bob],
-        [x + 24.2, y + 14.1 + bob],
-        [x + 22.9, y + 13.4 + bob],
-      ],
-      skin,
-    );
-    c.strokeStyle = skinShade;
-    c.lineWidth = 0.95;
+    strokePoly(head, '#4a342552', 0.85);
+    // Soft hairline shadow under the cap.
+    c.save();
+    c.globalAlpha = 0.16;
+    c.fillStyle = '#3a2517';
     c.beginPath();
-    c.moveTo(x + 24.8, y + 9.9 + bob);
-    c.lineTo(x + 25.4, y + 13.1 + bob);
-    c.lineTo(x + 24.2, y + 13.9 + bob);
+    c.moveTo(x + 18.4, y + 8.4 + bob);
+    c.quadraticCurveTo(x + 24, y + 6.4 + bob, x + 29.6, y + 8.4 + bob);
+    c.lineTo(x + 29.2, y + 9.6 + bob);
+    c.quadraticCurveTo(x + 24, y + 7.8 + bob, x + 18.8, y + 9.6 + bob);
+    c.closePath();
+    c.fill();
+    c.restore();
+
+    // Refined face: almond eyes, natural brows, shaded nose, and soft lips.
+    for (const dx of [-2.5, 2.5]) {
+      const ex = x + 24 + dx,
+        ey = y + 10.15 + bob,
+        s = dx < 0 ? -1 : 1;
+      ellipse(c, ex, ey + 0.1, 2.05, 1.55, 'rgba(132,86,56,.3)');
+      if (blink) {
+        c.strokeStyle = '#34271f';
+        c.lineWidth = 1.05;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(ex - 1.45, ey - 0.1);
+        c.quadraticCurveTo(ex, ey + 0.75, ex + 1.45, ey - 0.1);
+        c.stroke();
+      } else {
+        c.fillStyle = '#f4ecdf';
+        c.beginPath();
+        c.ellipse(ex, ey, 1.5, 1.05, 0, 0, Math.PI * 2);
+        c.fill();
+        ellipse(c, ex + 0.05, ey + 0.05, 0.88, 1.0, '#5a4030');
+        ellipse(c, ex + 0.05, ey + 0.15, 0.46, 0.52, '#1f1712');
+        ellipse(c, ex - 0.35, ey - 0.38, 0.32, 0.32, '#ffffff');
+        c.strokeStyle = '#2e231c';
+        c.lineWidth = 0.85;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(ex - 1.55, ey - 0.25);
+        c.quadraticCurveTo(ex, ey - 1.35, ex + 1.55, ey - 0.25);
+        c.stroke();
+      }
+      c.strokeStyle = hairDark;
+      c.lineWidth = 1.1;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(ex - s * 1.8, ey - 1.8);
+      c.quadraticCurveTo(ex + s * 0.1, ey - 2.65, ex + s * 2.0, ey - 1.85);
+      c.stroke();
+    }
+    // Nose.
+    ellipse(c, x + 24, y + 12.4 + bob, 1.1, 2.1, 'rgba(255,232,206,.2)');
+    c.strokeStyle = 'rgba(146,92,60,.55)';
+    c.lineWidth = 0.8;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(x + 23.25, y + 9.7 + bob);
+    c.quadraticCurveTo(x + 22.95, y + 11.5 + bob, x + 22.8, y + 12.9 + bob);
     c.stroke();
-    c.fillStyle = '#8d5342';
-    c.fillRect(x + 22.2, y + 15 + bob, 3.6, 0.9);
+    c.strokeStyle = skinShade;
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(x + 22.9, y + 13.5 + bob);
+    c.quadraticCurveTo(x + 24, y + 14.2 + bob, x + 25.1, y + 13.5 + bob);
+    c.stroke();
+    ellipse(c, x + 24.2, y + 12.5 + bob, 0.85, 1.0, 'rgba(255,238,214,.5)');
+    // Mouth.
+    c.strokeStyle = '#8b5445';
+    c.lineWidth = 1;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(x + 21.9, y + 14.95 + bob);
+    c.quadraticCurveTo(x + 24, y + 15.45 + bob, x + 26.1, y + 14.95 + bob);
+    c.stroke();
+    c.strokeStyle = '#b17660';
+    c.lineWidth = 0.85;
+    c.beginPath();
+    c.moveTo(x + 22.7, y + 15.55 + bob);
+    c.quadraticCurveTo(x + 24, y + 16 + bob, x + 25.3, y + 15.55 + bob);
+    c.stroke();
+    ellipse(c, x + 24, y + 16.05 + bob, 1.4, 0.4, 'rgba(255,232,208,.25)');
 
     // Low-poly hair shapes.
     if (trader) {
@@ -885,20 +1341,27 @@
       c.fillRect(x + 19.5, y + 6 + bob, 9, 1.5);
     } else {
       const drawCap = () => {
-        const cap = [
-          [x + 17.6, y + 8.7 + bob],
-          [x + 18.2, y + 5 + bob],
-          [x + 20.7, y + 3.2 + bob],
-          [x + 24, y + 2.8 + bob],
-          [x + 27.3, y + 3.2 + bob],
-          [x + 29.8, y + 5 + bob],
-          [x + 30.4, y + 8.7 + bob],
-          [x + 28.4, y + 6.7 + bob],
-          [x + 24, y + 7.1 + bob],
-          [x + 19.6, y + 6.7 + bob],
-        ];
-        poly(c, cap, hair);
-        strokePoly(cap, hairDark, 0.8);
+        c.fillStyle = hair;
+        c.beginPath();
+        c.moveTo(x + 17.7, y + 9.1 + bob);
+        c.quadraticCurveTo(x + 17.1, y + 5.2 + bob, x + 20.4, y + 3 + bob);
+        c.quadraticCurveTo(x + 24, y + 1.9 + bob, x + 27.6, y + 3 + bob);
+        c.quadraticCurveTo(x + 30.9, y + 5.2 + bob, x + 30.3, y + 9.1 + bob);
+        c.quadraticCurveTo(x + 28.6, y + 6.5 + bob, x + 24, y + 7 + bob);
+        c.quadraticCurveTo(x + 19.4, y + 6.5 + bob, x + 17.7, y + 9.1 + bob);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = hairDark;
+        c.lineWidth = 0.8;
+        c.stroke();
+        // Soft highlight sweep across the crown.
+        c.strokeStyle = hairMid;
+        c.lineWidth = 1.2;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x + 19.6, y + 5.4 + bob);
+        c.quadraticCurveTo(x + 22.4, y + 3.5 + bob, x + 25, y + 4.2 + bob);
+        c.stroke();
       };
       const sideburn = (side) =>
         poly(
@@ -915,9 +1378,15 @@
         drawCap();
         sideburn(-1);
         sideburn(1);
-        c.fillStyle = hairMid;
-        c.fillRect(x + 18.8, y + 4.6 + bob, 2.2, 1.2);
-        c.fillRect(x + 23.4, y + 3.6 + bob, 3, 1.1);
+        c.strokeStyle = hairMid;
+        c.lineWidth = 1.1;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(x + 19.4, y + 5.6 + bob);
+        c.quadraticCurveTo(x + 21, y + 4.2 + bob, x + 22.6, y + 4.5 + bob);
+        c.moveTo(x + 24.4, y + 4.1 + bob);
+        c.quadraticCurveTo(x + 25.8, y + 3.8 + bob, x + 27.1, y + 4.6 + bob);
+        c.stroke();
       } else if (style === 'long') {
         drawCap();
         poly(
