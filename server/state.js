@@ -21,6 +21,7 @@ function publicPlayer(p) {
   return {
     id: p.id,
     name: p.name,
+    area: p.area || 'overworld',
     x: p.x,
     y: p.y,
     weapon: p.weapon,
@@ -39,7 +40,7 @@ function worldSnapshot() {
   const now = Date.now();
   return {
     nodes: Object.fromEntries([...world.nodes.values()].filter((n) => n.cool > now).map((n) => [n.id, n.cool])),
-    enemies: world.enemies.map(({ id, type, hp, deadUntil }) => ({ id, type, hp, deadUntil })),
+    enemies: world.enemies.map(({ id, type, area, hp, deadUntil }) => ({ id, type, area, hp, deadUntil })),
     t: now,
   };
 }

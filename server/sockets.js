@@ -52,6 +52,7 @@ wss.on('connection', (ws, session, loaded) => {
   const p = {
     id,
     name: 'Traveler',
+    area: 'overworld',
     x: 9,
     y: 13,
     weapon: 'training',

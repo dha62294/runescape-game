@@ -10,6 +10,31 @@
   const MAP_WIDTH = 54,
     MAP_HEIGHT = 28,
     MINE_START_X = 37;
+  const AREA_OVERWORLD = 'overworld',
+    AREA_MINE = 'mine';
+  // The overworld cave mouth is at the east edge of the road; the cave side has its own exit back.
+  const CAVE_ENTRANCE = { x: MINE_START_X - 1, y: 13 };
+  const CAVE_ENTRY = { x: MINE_START_X + 1, y: 13 };
+  const CAVE_EXIT = { x: MINE_START_X, y: 13 };
+  const OVERWORLD_EXIT = { x: MINE_START_X - 2, y: 13 };
+
+  function areaForX(x) {
+    return Number(x) >= MINE_START_X ? AREA_MINE : AREA_OVERWORLD;
+  }
+  function isArea(area) {
+    return area === AREA_OVERWORLD || area === AREA_MINE;
+  }
+  function areaTileAllowed(area, x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (y < 1 || y >= MAP_HEIGHT - 1) return false;
+    if (area === AREA_MINE) {
+      return x > MINE_START_X && x < MAP_WIDTH - 1 && !mineWall(x, y);
+    }
+    if (area === AREA_OVERWORLD) {
+      return x >= 1 && x < MINE_START_X - 1;
+    }
+    return false;
+  }
   const TREES = [
     [7, 9],
     [5, 8],
@@ -133,7 +158,7 @@
     ...SPIDERS.map(([x, y]) => ({ type: 'spider', x, y })),
     ...BEETLES.map(([x, y]) => ({ type: 'beetle', x, y })),
     ...GHOSTS.map(([x, y]) => ({ type: 'ghost', x, y })),
-  ];
+  ].map((spawn) => ({ ...spawn, area: areaForX(spawn.x) }));
 
   function mineWall(x, y) {
     if (x < MINE_START_X) return false;
@@ -157,7 +182,7 @@
     ]) {
       for (const [x, y] of coords) {
         const id = `${type}:${x}:${y}`;
-        nodes.set(id, { id, type, x, y, cool: 0 });
+        nodes.set(id, { id, type, x, y, area: areaForX(x), cool: 0 });
       }
     }
     const enemies = ENEMY_SPAWNS.map((s, id) => {
@@ -165,6 +190,7 @@
       return {
         id: `${s.type}:${id}`,
         type: s.type,
+        area: s.area,
         x: s.x,
         y: s.y,
         home: [s.x, s.y],
@@ -181,6 +207,15 @@
     MAP_WIDTH,
     MAP_HEIGHT,
     MINE_START_X,
+    AREA_OVERWORLD,
+    AREA_MINE,
+    CAVE_ENTRANCE,
+    CAVE_ENTRY,
+    CAVE_EXIT,
+    OVERWORLD_EXIT,
+    areaForX,
+    isArea,
+    areaTileAllowed,
     mineWall,
     TREES,
     ROCKS,

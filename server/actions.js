@@ -18,9 +18,6 @@ const {
 } = require('./progress.js');
 const { handleEconomyAction } = require('./economy.js');
 const {
-  MAP_WIDTH,
-  MAP_HEIGHT,
-  mineWall,
   REGROW,
   ENEMY_TYPES,
   SPELLS,
@@ -33,6 +30,9 @@ const {
   ACTIONS,
   DOGS,
   DOG_BARKS,
+  AREA_OVERWORLD,
+  isArea,
+  areaTileAllowed,
 } = require('../js/shared/world-state/index.js');
 
 function handleMessage(p, m) {
@@ -111,25 +111,21 @@ function handleMessage(p, m) {
   if (m.type === 'move') {
     const now = Date.now(),
       x = Number(m.x),
-      y = Number(m.y);
-    if (
-      now - p.lastMove < 60 ||
-      !Number.isFinite(x) ||
-      !Number.isFinite(y) ||
-      x < 0 ||
-      x >= MAP_WIDTH ||
-      y < 0 ||
-      y >= MAP_HEIGHT
-    )
-      return;
-    if (mineWall(Math.round(x), Math.round(y))) return;
+      y = Number(m.y),
+      area = isArea(m.area) ? m.area : p.area || AREA_OVERWORLD;
+    const areaChanged = area !== p.area;
+    if ((now - p.lastMove < 60 && !areaChanged) || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (!areaTileAllowed(area, Math.round(x), Math.round(y))) return;
     p.lastMove = now;
+    p.area = area;
     p.x = Math.round(x * 100) / 100;
     p.y = Math.round(y * 100) / 100;
     if (p.account && p.progress) {
+      p.progress.area = area;
       p.progress.x = Math.round(p.x);
       p.progress.y = Math.round(p.y);
       p.positionDirty = true;
+      if (areaChanged) queueProgressSave(p, 100);
     }
     broadcast({ type: 'move', player: publicPlayer(p) }, ws);
   }
@@ -138,7 +134,7 @@ function handleMessage(p, m) {
     if (!node) return;
     const now = Date.now();
     if (now - p.lastGather < 120) return;
-    if (!inRange(p, node)) {
+    if ((node.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) || !inRange(p, node)) {
       send(ws, { type: 'reject', message: 'Move closer to reach that resource.' });
       return;
     }
@@ -176,7 +172,7 @@ function handleMessage(p, m) {
     if (!e) return;
     const now = Date.now();
     if (now - p.lastAttack < 700) return;
-    if (!inRange(p, e)) {
+    if ((e.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) || !inRange(p, e)) {
       send(ws, { type: 'reject', message: `Move closer to fight that ${ENEMY_TYPES[e.type].name.toLowerCase()}.` });
       return;
     }
@@ -214,9 +210,11 @@ function handleMessage(p, m) {
         if (s.hp === 0) {
           fainted = true;
           s.hp = maxHealthFor(s.xp.health);
+          s.area = AREA_OVERWORLD;
           s.x = 9;
           s.y = 13;
           s.coins = Math.max(0, s.coins - 10);
+          p.area = AREA_OVERWORLD;
           p.x = 9;
           p.y = 13;
           broadcast({ type: 'move', player: publicPlayer(p) }, ws);
@@ -243,7 +241,10 @@ function handleMessage(p, m) {
     if (!spell.heal) {
       e = world.enemies.find((en) => en.id === String(m.target || ''));
       if (!e || e.deadUntil > now) return;
-      if (Math.abs(p.x - e.x) + Math.abs(p.y - e.y) > spell.range) {
+      if (
+        (e.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) ||
+        Math.abs(p.x - e.x) + Math.abs(p.y - e.y) > spell.range
+      ) {
         send(ws, { type: 'reject', message: `Move closer to cast ${spell.name}.` });
         return;
       }

@@ -210,7 +210,7 @@ window.EmberWorld = (() => {
     claim: (id) => send({ type: 'claim', id }),
     loadout: (spell, armed) => send({ type: 'loadout', spell, armed }),
     resetProgress: () => send({ type: 'reset' }),
-    move: (x, y) => send({ type: 'move', x, y }),
+    move: (x, y, area) => send({ type: 'move', x, y, area }),
     gather: (id) => send({ type: 'gather', id }),
     attack: (id, damage) => send({ type: 'attack', id, damage }),
     cast: (spell, target, level) => send({ type: 'cast', spell, target, level }),

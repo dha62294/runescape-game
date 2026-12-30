@@ -6,9 +6,6 @@
 const { supabaseUrl, supabaseReady, supabaseHeaders, hasKey } = require('./config.js');
 const { send } = require('./state.js');
 const {
-  MAP_WIDTH,
-  MAP_HEIGHT,
-  mineWall,
   SPELLS,
   maxHealthFor,
   maxManaFor,
@@ -16,6 +13,12 @@ const {
   HAIR_COLORS,
   BEARD_STYLES,
   ARMORS,
+  AREA_OVERWORLD,
+  AREA_MINE,
+  CAVE_ENTRY,
+  isArea,
+  areaForX,
+  areaTileAllowed,
 } = require('../js/shared/world-state/index.js');
 
 const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'combat', 'health', 'magic'];
@@ -62,6 +65,7 @@ const GATHER_RULES = {
 
 function defaultProgress() {
   return {
+    area: AREA_OVERWORLD,
     x: 9,
     y: 13,
     hp: maxHealthFor(0),
@@ -99,12 +103,24 @@ function sanitizeProgress(raw) {
     y = Number(s.y),
     hp = Number(s.hp),
     mp = Number(s.mp);
-  base.x = Number.isFinite(x) ? Math.max(1, Math.min(MAP_WIDTH - 2, Math.round(x))) : base.x;
-  base.y = Number.isFinite(y) ? Math.max(1, Math.min(MAP_HEIGHT - 2, Math.round(y))) : base.y;
-  if (mineWall(base.x, base.y)) {
-    base.x = 9;
-    base.y = 13;
+  let rx = Number.isFinite(x) ? Math.round(x) : base.x;
+  let ry = Number.isFinite(y) ? Math.round(y) : base.y;
+  let area = isArea(s.area) ? s.area : areaForX(rx);
+  if (area === AREA_MINE) {
+    if (!areaTileAllowed(AREA_MINE, rx, ry)) {
+      rx = CAVE_ENTRY.x;
+      ry = CAVE_ENTRY.y;
+    }
+  } else {
+    area = AREA_OVERWORLD;
+    if (!areaTileAllowed(AREA_OVERWORLD, rx, ry)) {
+      rx = 9;
+      ry = 13;
+    }
   }
+  base.area = area;
+  base.x = rx;
+  base.y = ry;
   base.coins = safeCount(s.coins, 20);
   base.kills = safeCount(s.kills, 0);
   for (const key of ITEM_KEYS) base.inv[key] = safeCount(s.inv?.[key], base.inv[key]);
@@ -156,6 +172,7 @@ function rejectAction(p, message) {
 function syncPlayerFromProgress(p) {
   const s = p.progress;
   if (!s) return;
+  p.area = s.area || AREA_OVERWORLD;
   p.x = s.x;
   p.y = s.y;
   p.weapon = s.weapon;

@@ -12,9 +12,24 @@
     H = EmberWorldState.MAP_HEIGHT,
     T = 48,
     MINE_START_X = EmberWorldState.MINE_START_X;
-  const { ENEMY_TYPES, SPELLS, SPELL_KEYS, maxHealthFor, maxManaFor, HAIR_STYLES, HAIR_COLORS, BEARD_STYLES, ARMORS } =
-    EmberWorldState;
-  const mineWall = EmberWorldState.mineWall;
+  const {
+    ENEMY_TYPES,
+    SPELLS,
+    SPELL_KEYS,
+    maxHealthFor,
+    maxManaFor,
+    HAIR_STYLES,
+    HAIR_COLORS,
+    BEARD_STYLES,
+    ARMORS,
+    AREA_OVERWORLD,
+    AREA_MINE,
+    CAVE_ENTRANCE,
+    CAVE_ENTRY,
+    CAVE_EXIT,
+    OVERWORLD_EXIT,
+    areaTileAllowed,
+  } = EmberWorldState;
 
   // ── Loaded game modules ──────────────────────────────────────────────────────
   const {
@@ -67,6 +82,7 @@
     hover = null,
     hoverDog = null,
     hoverPeer = null,
+    hoverDoor = null,
     followingPlayerId = null,
     followingPlayerName = '',
     keys = new Set(),
@@ -102,23 +118,26 @@
   const road = (x, y) => Math.abs(y - 13) <= 1 || (Math.abs(x - 9) <= 1 && y >= 8 && y <= 20);
   const pond = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
   const mountain = (x, y) => x > 27 && y < 12 && rand(x, y) > 0.19;
-  const blocked = (x, y) =>
-    x < 1 ||
-    y < 1 ||
-    x >= W - 1 ||
-    y >= H - 1 ||
-    pond(x, y) ||
-    mineWall(x, y) ||
-    Boolean(buildingAtTile(x, y)) ||
-    objects.some((o) => o.x === x && o.y === y && o.type !== 'fish');
+  const caveEntrance = { type: 'cave-entrance', x: CAVE_ENTRANCE.x, y: CAVE_ENTRANCE.y, area: AREA_OVERWORLD };
+  const caveExit = { type: 'cave-exit', x: CAVE_EXIT.x, y: CAVE_EXIT.y, area: AREA_MINE };
+  const doorAt = (x, y) => {
+    if (state.area === AREA_OVERWORLD && x === caveEntrance.x && y === caveEntrance.y) return caveEntrance;
+    if (state.area === AREA_MINE && x === caveExit.x && y === caveExit.y) return caveExit;
+    return null;
+  };
+  const blocked = (x, y) => {
+    if (!areaTileAllowed(state.area, x, y)) return true;
+    if (state.area === AREA_OVERWORLD && (pond(x, y) || Boolean(buildingAtTile(x, y)))) return true;
+    return objects.some((o) => o.area === state.area && o.x === x && o.y === y && o.type !== 'fish');
+  };
   const isObject = (o) => 'cool' in o;
   const isEnemy = (e) => 'deadUntil' in e;
   // Shared landmarks and resource clusters come from js/shared/world-state/ so client and server agree.
   const seedWorld = EmberWorldState.createWorld();
   for (const n of seedWorld.nodes.values())
-    objects.push({ type: n.type, x: n.x, y: n.y, id: n.id, cool: state.nodes?.[n.id] || 0 });
+    objects.push({ type: n.type, x: n.x, y: n.y, area: n.area, id: n.id, cool: state.nodes?.[n.id] || 0 });
   for (const e of seedWorld.enemies) enemies.push({ ...e });
-  const dogs = EmberWorldState.DOGS.map((d) => ({ ...d }));
+  const dogs = EmberWorldState.DOGS.map((d) => ({ ...d, area: AREA_OVERWORLD }));
   const findDog = (id) => dogs.find((d) => d.id === id);
   // ── Sound, dogs, and shared action helpers ───────────────────────────────────
   // Sound effects come from EmberGameAudio.
@@ -172,15 +191,20 @@
   }
   new ResizeObserver(resize).observe(canvas);
   function camera() {
+    const centerX = (visual.x + 0.5) * T - cw / 2;
+    const minX = state.area === AREA_MINE ? MINE_START_X * T : 0;
+    const maxX = state.area === AREA_MINE ? Math.max(minX, W * T - cw) : Math.max(0, MINE_START_X * T + 30 - cw);
     return {
-      x: Math.max(0, Math.min(W * T - cw, (visual.x + 0.5) * T - cw / 2)),
+      x: Math.max(minX, Math.min(maxX, centerX)),
       y: Math.max(0, Math.min(H * T - ch, (visual.y + 0.5) * T - ch / 2)),
     };
   }
   // Tile/camera helper and pathfinding wrapper, using the game blocked predicate.
   const route = (start, end, range = 0) => EmberGameRouting.route(start, end, range, blocked);
   function peerAtTile(x, y) {
-    return EmberWorld.list().find((p) => Math.round(p.visualX) === x && Math.round(p.visualY) === y);
+    return EmberWorld.list().find(
+      (p) => p.area === state.area && Math.round(p.visualX) === x && Math.round(p.visualY) === y,
+    );
   }
   function stopFollowing(notify = false) {
     const name = followingPlayerName;
@@ -191,7 +215,7 @@
   }
   function refreshFollowPath() {
     if (!followingPlayerId) return;
-    const peer = online() && EmberWorld.list().find((p) => p.id === followingPlayerId);
+    const peer = online() && EmberWorld.list().find((p) => p.id === followingPlayerId && p.area === state.area);
     if (!peer) {
       stopFollowing(true);
       return;
@@ -482,6 +506,16 @@
     xpSkill = skill;
     updateXpHud();
     spawnXpDrop(skill, gain);
+    effects.push({
+      kind: 'xp',
+      x: state.x,
+      y: state.y,
+      label: `+${gain.toLocaleString()} XP`,
+      skill,
+      at: Date.now(),
+      life: 1600,
+    });
+    if (effects.length > 45) effects.shift();
   }
   function exp(skill, n) {
     const before = level(state.xp[skill]);
@@ -504,17 +538,20 @@
     updateManaUI();
     updateXpHud();
     $('#day').textContent = `Day ${1 + Math.floor((Date.now() - started) / 180000)}`;
-    $('#location').textContent =
-      state.x >= MINE_START_X
-        ? 'Deep Mine'
-        : state.x > 27 && state.y < 13
+    if (state.area === AREA_MINE) {
+      $('#location').textContent = 'Deep Mine';
+      if ($('#area-name')) $('#area-name').textContent = 'DEEP MINE';
+    } else {
+      $('#location').textContent =
+        state.x > 27 && state.y < 13
           ? 'Iron Ridge'
           : state.y > 17 && state.x < 11
             ? 'Stillwater Pond'
             : state.x < 15
               ? 'Oakmeadow'
               : 'The Wildlands';
-    if ($('#area-name')) $('#area-name').textContent = state.x >= MINE_START_X ? 'DEEP MINE' : 'OAKMEADOW VILLAGE';
+      if ($('#area-name')) $('#area-name').textContent = 'OAKMEADOW VILLAGE';
+    }
     renderPanel();
     save();
   }
@@ -524,6 +561,7 @@
     if (!(m.initial || m.teleport || m.reset)) {
       next.x = state.x;
       next.y = state.y;
+      next.area = state.area;
     }
     state = next;
     serverProgress = true;
@@ -907,6 +945,7 @@
     else openInterior(b.type);
   }
   function checkBuildingEntry() {
+    if (state.area !== AREA_OVERWORLD) return;
     const b = entranceAt(state.x, state.y);
     if (!b) {
       lastFrontKey = null;
@@ -946,6 +985,7 @@
       toast(`You strike the ${cfg.name.toLowerCase()}! −${hit} health`);
       if (state.hp === 0) {
         state.hp = maxHealthFor(state.xp.health);
+        state.area = AREA_OVERWORLD;
         state.x = 9;
         state.y = 13;
         visual.x = 9;
@@ -979,7 +1019,7 @@
     let best = null,
       bd = Infinity;
     for (const e of enemies) {
-      if (e.deadUntil > t) continue;
+      if (e.area !== state.area || e.deadUntil > t) continue;
       const d = distance(state, e);
       if (d <= range && d < bd) {
         bd = d;
@@ -1057,15 +1097,57 @@
   function spellReach(t) {
     return t && isEnemy(t) && state.armed ? SPELLS[state.spell].range || 5 : 1;
   }
+  function setArea(area, x, y, message = '') {
+    if (followingPlayerId) stopFollowing();
+    state.area = area;
+    state.x = x;
+    state.y = y;
+    visual.x = x;
+    visual.y = y;
+    path = [];
+    target = null;
+    keys.clear();
+    hover = null;
+    hoverDog = null;
+    hoverPeer = null;
+    hoverDoor = null;
+    activeAction = null;
+    entryPrimed = false;
+    lastFrontKey = null;
+    lastSentX = x;
+    lastSentY = y;
+    lastSentAt = Date.now();
+    if (online()) EmberWorld.move(x, y, area);
+    save();
+    updateUI();
+    if (message) toast(message);
+  }
+  function enterCave() {
+    setArea(AREA_MINE, CAVE_ENTRY.x, CAVE_ENTRY.y, 'Entered the Deep Mine.');
+  }
+  function leaveCave() {
+    setArea(AREA_OVERWORLD, OVERWORLD_EXIT.x, OVERWORLD_EXIT.y, 'Back in Oakmeadow.');
+  }
   function clickWorld(ev) {
     if (authLocked) return;
     hover = null;
     hoverDog = null;
     hoverPeer = null;
+    hoverDoor = null;
     const pos = canvasPos(ev),
       scale = dpr * mapZoom(),
       tile = at(pos.x / scale, pos.y / scale, camera());
     if (tile.x < 0 || tile.y < 0 || tile.x >= W || tile.y >= H) return;
+    const door = doorAt(tile.x, tile.y);
+    if (door) {
+      target = door;
+      path = route(state, door, 1);
+      if (!path.length) {
+        if (distance(state, door) <= 1) doTarget(Date.now());
+        else toast('That way is blocked.');
+      }
+      return;
+    }
     const peer = peerAtTile(tile.x, tile.y);
     if (peer) {
       if (followingPlayerId === peer.id) stopFollowing(true);
@@ -1079,7 +1161,7 @@
       return;
     }
     if (followingPlayerId) stopFollowing(true);
-    const dog = dogs.find((d) => d.x === tile.x && d.y === tile.y);
+    const dog = state.area === AREA_OVERWORLD ? dogs.find((d) => d.x === tile.x && d.y === tile.y) : null;
     if (dog) {
       target = dog;
       path = route(state, dog, 1);
@@ -1089,8 +1171,8 @@
       }
       return;
     }
-    const clickedEntrance = entranceAt(tile.x, tile.y),
-      bld = buildingAtTile(tile.x, tile.y) || clickedEntrance;
+    const clickedEntrance = state.area === AREA_OVERWORLD ? entranceAt(tile.x, tile.y) : null,
+      bld = state.area === AREA_OVERWORLD ? buildingAtTile(tile.x, tile.y) || clickedEntrance : null;
     if (bld) {
       target = null;
       if (clickedEntrance === bld && state.x === tile.x && state.y === tile.y) {
@@ -1108,8 +1190,8 @@
       }
       return;
     }
-    const obj = objects.find((o) => o.x === tile.x && o.y === tile.y),
-      enemy = enemies.find((e) => e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow());
+    const obj = objects.find((o) => o.area === state.area && o.x === tile.x && o.y === tile.y),
+      enemy = enemies.find((e) => e.area === state.area && e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow());
     target = obj || enemy || null;
     if (target && isEnemy(target) && state.armed && SPELLS[state.spell].heal) {
       target = null;
@@ -1124,6 +1206,14 @@
   }
   function doTarget(now) {
     if (!target) return;
+    if (target === caveEntrance) {
+      enterCave();
+      return;
+    }
+    if (target === caveExit) {
+      leaveCave();
+      return;
+    }
     if (dogs.includes(target)) barkDog(target);
     else if (isObject(target)) interact(target, now);
     else if (state.armed) castSpell(state.spell, target);
@@ -1135,28 +1225,37 @@
       hover = null;
       hoverDog = null;
       hoverPeer = null;
+      hoverDoor = null;
       return;
     }
     const pos = canvasPos(ev),
       scale = dpr * mapZoom(),
       tile = at(pos.x / scale, pos.y / scale, camera());
     hoverPeer = peerAtTile(tile.x, tile.y) || null;
+    hoverDoor = null;
     if (hoverPeer) {
       hover = null;
       hoverDog = null;
       return;
     }
-    hoverDog = dogs.find((d) => d.x === tile.x && d.y === tile.y) || null;
+    hoverDoor = doorAt(tile.x, tile.y);
+    if (hoverDoor) {
+      hover = null;
+      hoverDog = null;
+      return;
+    }
+    hoverDog = state.area === AREA_OVERWORLD ? dogs.find((d) => d.x === tile.x && d.y === tile.y) || null : null;
     hover = hoverDog
       ? null
-      : objects.find((o) => o.x === tile.x && o.y === tile.y) ||
-        enemies.find((e) => e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow()) ||
+      : objects.find((o) => o.area === state.area && o.x === tile.x && o.y === tile.y) ||
+        enemies.find((e) => e.area === state.area && e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow()) ||
         null;
   });
   canvas.addEventListener('pointerleave', () => {
     hover = null;
     hoverDog = null;
     hoverPeer = null;
+    hoverDoor = null;
   });
   window.addEventListener('keydown', (e) => {
     if (authLocked || e.target?.tagName === 'INPUT' || $('#name-dialog').open || $('#auth-dialog').open) return;
@@ -1379,57 +1478,74 @@
     if (!cw || !ch) return;
     const cam = camera(),
       worldNow = gameNow();
+    if (state.area === AREA_MINE) {
+      ctx.fillStyle = '#10171a';
+      ctx.fillRect(0, 0, cw, ch);
+    }
     EmberArt.ground(ctx, cam, cw, ch, reducedMotion.matches ? 0 : now);
     // Stone doorsteps: step onto either square to enter a shop.
-    for (const b of BUILDINGS)
-      for (const t of buildingFronts(b)) {
-        const x = t.x * T - cam.x,
-          y = t.y * T - cam.y;
-        if (x < -T || x > cw || y < -T || y > ch) continue;
-        ctx.fillStyle = '#e2d2ae26';
-        ctx.fillRect(x + 4, y + 10, T - 8, T - 18);
-        ctx.strokeStyle = '#f0d48988';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(x + 4.5, y + 10.5, T - 9, T - 19);
-        const pulse = 0.65 + Math.sin(now / 320 + t.x) * 0.25;
-        ctx.fillStyle = `rgba(244,213,138,${pulse})`;
+    if (state.area === AREA_OVERWORLD)
+      for (const b of BUILDINGS)
+        for (const t of buildingFronts(b)) {
+          const x = t.x * T - cam.x,
+            y = t.y * T - cam.y;
+          if (x < -T || x > cw || y < -T || y > ch) continue;
+          ctx.fillStyle = '#e2d2ae26';
+          ctx.fillRect(x + 4, y + 10, T - 8, T - 18);
+          ctx.strokeStyle = '#f0d48988';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 4.5, y + 10.5, T - 9, T - 19);
+          const pulse = 0.65 + Math.sin(now / 320 + t.x) * 0.25;
+          ctx.fillStyle = `rgba(244,213,138,${pulse})`;
+          ctx.beginPath();
+          ctx.moveTo(x + 24, y + 18);
+          ctx.lineTo(x + 32, y + 28);
+          ctx.lineTo(x + 27, y + 28);
+          ctx.lineTo(x + 27, y + 36);
+          ctx.lineTo(x + 21, y + 36);
+          ctx.lineTo(x + 21, y + 28);
+          ctx.lineTo(x + 16, y + 28);
+          ctx.closePath();
+          ctx.fill();
+        }
+    if (state.area === AREA_OVERWORLD)
+      for (const b of BUILDINGS) {
+        const bx = b.x * T - cam.x,
+          by = b.y * T - cam.y;
+        if (bx < -140 || bx > cw + 70 || by < -130 || by > ch + 70) continue;
+        if (b.type === 'barber') EmberArt.barberShop(ctx, bx, by);
+        else if (b.type === 'armor') EmberArt.armorShop(ctx, bx, by);
+        else if (b.type === 'food') EmberArt.foodShop(ctx, bx, by);
+        else EmberArt.sellShop(ctx, bx, by);
+      }
+    if (state.area === AREA_OVERWORLD) {
+      // Bouncing gold marker above the barber shop so it is easy to spot.
+      const barberX = 13 * T - cam.x,
+        barberY = 10 * T - cam.y - 12 + (reducedMotion.matches ? 0 : Math.sin(now / 300) * 3);
+      if (barberX > -40 && barberX < cw + 40 && barberY > -30 && barberY < ch + 30) {
+        ctx.fillStyle = '#f4d58a';
         ctx.beginPath();
-        ctx.moveTo(x + 24, y + 18);
-        ctx.lineTo(x + 32, y + 28);
-        ctx.lineTo(x + 27, y + 28);
-        ctx.lineTo(x + 27, y + 36);
-        ctx.lineTo(x + 21, y + 36);
-        ctx.lineTo(x + 21, y + 28);
-        ctx.lineTo(x + 16, y + 28);
+        ctx.moveTo(barberX, barberY + 10);
+        ctx.lineTo(barberX - 8, barberY - 3);
+        ctx.lineTo(barberX + 8, barberY - 3);
         ctx.closePath();
         ctx.fill();
+        ctx.strokeStyle = '#14221eaa';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
       }
-    for (const b of BUILDINGS) {
-      const bx = b.x * T - cam.x,
-        by = b.y * T - cam.y;
-      if (bx < -140 || bx > cw + 70 || by < -130 || by > ch + 70) continue;
-      if (b.type === 'barber') EmberArt.barberShop(ctx, bx, by);
-      else if (b.type === 'armor') EmberArt.armorShop(ctx, bx, by);
-      else if (b.type === 'food') EmberArt.foodShop(ctx, bx, by);
-      else EmberArt.sellShop(ctx, bx, by);
-    }
-    // Bouncing gold marker above the barber shop so it is easy to spot.
-    const barberX = 13 * T - cam.x,
-      barberY = 10 * T - cam.y - 12 + (reducedMotion.matches ? 0 : Math.sin(now / 300) * 3);
-    if (barberX > -40 && barberX < cw + 40 && barberY > -30 && barberY < ch + 30) {
-      ctx.fillStyle = '#f4d58a';
-      ctx.beginPath();
-      ctx.moveTo(barberX, barberY + 10);
-      ctx.lineTo(barberX - 8, barberY - 3);
-      ctx.lineTo(barberX + 8, barberY - 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#14221eaa';
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
+      const ex = (CAVE_ENTRANCE.x - 0.5) * T - cam.x,
+        ey = (CAVE_ENTRANCE.y - 2) * T - cam.y;
+      if (ex > -120 && ex < cw + 20 && ey > -160 && ey < ch + 20)
+        EmberArt.caveEntrance(ctx, ex, ey, now, hoverDoor === caveEntrance);
+    } else {
+      const ex = (CAVE_EXIT.x - 0.5) * T - cam.x,
+        ey = (CAVE_EXIT.y - 2) * T - cam.y;
+      if (ex > -120 && ex < cw + 20 && ey > -160 && ey < ch + 20)
+        EmberArt.caveExit(ctx, ex, ey, now, hoverDoor === caveExit);
     }
     for (const o of objects) {
-      if (o.type === 'trader') continue;
+      if (o.area !== state.area || o.type === 'trader') continue;
       const x = o.x * T - cam.x,
         y = o.y * T - cam.y;
       if (x < -T || x > cw || y < -T || y > ch) continue;
@@ -1454,19 +1570,20 @@
         else EmberArt.oreRock(ctx, x, y, o.type);
       } else if (o.type === 'fish') EmberArt.fish(ctx, x, y, now);
     }
-    for (const d of dogs) {
-      const x = d.x * T - cam.x,
-        y = d.y * T - cam.y;
-      if (x < -T || x > cw || y < -T || y > ch) continue;
-      EmberArt.dog(ctx, x, y, d.coat, now);
-      ctx.fillStyle = '#f2dfad';
-      ctx.font = 'bold 9px DM Sans, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(d.name, x + 24, y + 48);
-      ctx.textAlign = 'start';
-    }
+    if (state.area === AREA_OVERWORLD)
+      for (const d of dogs) {
+        const x = d.x * T - cam.x,
+          y = d.y * T - cam.y;
+        if (x < -T || x > cw || y < -T || y > ch) continue;
+        EmberArt.dog(ctx, x, y, d.coat, now);
+        ctx.fillStyle = '#f2dfad';
+        ctx.font = 'bold 9px DM Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(d.name, x + 24, y + 48);
+        ctx.textAlign = 'start';
+      }
     for (const e of enemies) {
-      if (e.deadUntil > worldNow) continue;
+      if (e.area !== state.area || e.deadUntil > worldNow) continue;
       const x = e.x * T - cam.x,
         y = e.y * T - cam.y;
       if (x > -T && x < cw && y > -T && y < ch) {
@@ -1481,6 +1598,7 @@
     for (const peer of EmberWorld.list()) {
       peer.visualX += (peer.x - peer.visualX) * 0.2;
       peer.visualY += (peer.y - peer.visualY) * 0.2;
+      if ((peer.area || AREA_OVERWORLD) !== state.area) continue;
       const px = peer.visualX * T - cam.x,
         py = peer.visualY * T - cam.y;
       if (px < -T || px > cw || py < -T || py > ch) continue;
@@ -1503,7 +1621,7 @@
         armor: peer.armor,
       });
     }
-    if (state.x >= MINE_START_X) {
+    if (state.area === AREA_MINE) {
       const px = visual.x * T - cam.x + 24,
         py = visual.y * T - cam.y + 24;
       const dark = ctx.createRadialGradient(px, py, 58, px, py, Math.max(cw, ch) * 0.74);
@@ -1527,7 +1645,7 @@
       beardStyle: state.beardStyle,
       armor: state.armor,
     });
-    drawAreaArrows(cam);
+    if (state.area === AREA_OVERWORLD) drawAreaArrows(cam);
     // Health bar above the player model after damage; it fades away after 6 seconds without damage.
     if (state.hp < maxHealthFor(state.xp.health) && state.hp > 0 && Date.now() - lastHurtAt < 6000) {
       const px = visual.x * T - cam.x + 24,
@@ -1584,6 +1702,21 @@
       ctx.fillStyle = '#f6e6b7';
       ctx.fillText(label, x + 32 - width / 2, y - 9);
     }
+    if (hoverDoor && !isTouch()) {
+      const x = hoverDoor.x * T - cam.x,
+        y = hoverDoor.y * T - cam.y,
+        label = hoverDoor === caveEntrance ? 'Enter Deep Mine' : 'Leave Deep Mine';
+      ctx.strokeStyle = '#f1d88d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      ctx.font = 'bold 12px DM Sans, sans-serif';
+      const width = ctx.measureText(label).width + 16,
+        lx = Math.max(70, Math.min(cw - 70, x + 24));
+      ctx.fillStyle = '#14221eec';
+      ctx.fillRect(lx - width / 2, y - 23, width, 20);
+      ctx.fillStyle = '#f6e6b7';
+      ctx.fillText(label, lx - width / 2 + 8, y - 9);
+    }
     if (hover && !isTouch()) {
       const x = hover.x * T - cam.x,
         y = hover.y * T - cam.y;
@@ -1635,6 +1768,20 @@
       const x = e.x * T + 24 - cam.x,
         y = e.y * T + 22 - cam.y;
       ctx.save();
+      if (e.kind === 'xp') {
+        ctx.globalAlpha = Math.min(1, (1 - p) * 1.8);
+        const rise = p * 34;
+        ctx.font = 'bold 15px DM Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#192116ee';
+        ctx.strokeText(e.label, x, y - 18 - rise);
+        ctx.fillStyle = '#ffe59a';
+        ctx.fillText(e.label, x, y - 18 - rise);
+        ctx.textAlign = 'start';
+        ctx.restore();
+        continue;
+      }
       ctx.globalAlpha = 1 - p;
       if (e.kind === 'combat') {
         ctx.strokeStyle = '#fff3c2';
@@ -1902,7 +2049,7 @@
       lastSentAt = now;
       lastSentX = state.x;
       lastSentY = state.y;
-      EmberWorld.move(state.x, state.y);
+      EmberWorld.move(state.x, state.y, state.area);
     }
     if (now - lastMana > 1100) {
       lastMana = now;
@@ -1973,7 +2120,7 @@
         return;
       }
       gatherReward(o, m.cool);
-    } else {
+    } else if (o.area === state.area) {
       burst(o.type, o.x, o.y, '', false);
       peerActions.set(m.by, { kind: o.type, at: Date.now() });
     }
@@ -2011,7 +2158,7 @@
             if (m.outcome?.fainted) toast('You fainted and woke up in Oakmeadow.');
           }
         } else combatResult(e, m.damage, Boolean(m.killed));
-      } else {
+      } else if (e.area === state.area) {
         burst('combat', e.x, e.y, '', false);
         peerActions.set(m.by, { kind: 'combat', at: Date.now() });
       }
@@ -2076,7 +2223,7 @@
   $('#close-shop-dialog').addEventListener('click', () => shopDialog.close());
   $('#shop-done').addEventListener('click', () => shopDialog.close());
   EmberWorld.init({
-    position: () => ({ x: state.x, y: state.y }),
+    position: () => ({ x: state.x, y: state.y, area: state.area }),
     getWeapon: () => state.weapon,
     getAppearance: () => ({
       hairStyle: state.hairStyle,

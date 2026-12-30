@@ -5,7 +5,21 @@
  */
 window.EmberGameData = (() => {
   'use strict';
-  const { SPELLS, maxHealthFor, maxManaFor, HAIR_STYLES, HAIR_COLORS, BEARD_STYLES, ARMORS } = EmberWorldState;
+  const {
+    SPELLS,
+    maxHealthFor,
+    maxManaFor,
+    HAIR_STYLES,
+    HAIR_COLORS,
+    BEARD_STYLES,
+    ARMORS,
+    AREA_OVERWORLD,
+    AREA_MINE,
+    CAVE_ENTRY,
+    isArea,
+    areaForX,
+    areaTileAllowed,
+  } = EmberWorldState;
 
   const MINE_ORES = ['coal', 'silver', 'gold', 'gem'];
   // ── Game content tables ──────────────────────────────────────────────────────
@@ -75,6 +89,7 @@ window.EmberGameData = (() => {
 
   // ── Game state model ────────────────────────────────────────────────────────
   const initial = () => ({
+    area: AREA_OVERWORLD,
     x: 9,
     y: 13,
     hp: maxHealthFor(0),
@@ -123,6 +138,31 @@ window.EmberGameData = (() => {
       mp = Number(s.mp);
     next.hp = Number.isFinite(hp) ? Math.max(1, Math.min(maxHp, Math.round(hp))) : maxHp;
     next.mp = Number.isFinite(mp) ? Math.max(0, Math.min(maxMp, Math.round(mp))) : maxMp;
+    const x = Number(s.x),
+      y = Number(s.y);
+    let area = isArea(s.area) ? s.area : areaForX(Number.isFinite(x) ? Math.round(x) : 9);
+    if (area === AREA_MINE) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !areaTileAllowed(area, Math.round(x), Math.round(y))) {
+        next.x = CAVE_ENTRY.x;
+        next.y = CAVE_ENTRY.y;
+      } else {
+        next.x = Math.round(x);
+        next.y = Math.round(y);
+      }
+    } else {
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !areaTileAllowed(AREA_OVERWORLD, Math.round(x), Math.round(y))
+      ) {
+        next.x = 9;
+        next.y = 13;
+      } else {
+        next.x = Math.round(x);
+        next.y = Math.round(y);
+      }
+    }
+    next.area = area;
     return next;
   }
 
