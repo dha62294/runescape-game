@@ -32,7 +32,14 @@
     mend:      {name:'Mend',       icon:'✨', mana:12, heal:28,   cooldown:1300, color:'#9ce7c0'}
   };
   const SPELL_KEYS = ['firebolt','frostbolt','mend'];
+  const BASE_HEALTH = 90;
+  const HEALTH_PER_LEVEL = 10;
+  const BASE_MANA = 40;
+  const MANA_PER_LEVEL = 10;
   const MAX_MANA = 50;
+  function levelFromXp(xp) { return 1 + Math.floor(Math.sqrt(Math.max(0, Number(xp) || 0) / 45)); }
+  function maxHealthFor(healthXp) { return BASE_HEALTH + HEALTH_PER_LEVEL * levelFromXp(healthXp); }
+  function maxManaFor(magicXp) { return BASE_MANA + MANA_PER_LEVEL * levelFromXp(magicXp); }
   const WEAPONS = ['training','bronze','iron'];
   const HAIR_STYLES = {
     short:'Short', long:'Long', ponytail:'Ponytail', bun:'Bun', spiky:'Spiky',
@@ -81,5 +88,5 @@
     return {nodes, enemies};
   }
 
-  return {TREES, ROCKS, FISH, SLIMES, BATS, GOBLINS, SKELETONS, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, ENEMY_TYPES, ENEMY_SPAWNS, SPELLS, SPELL_KEYS, MAX_MANA, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld};
+  return {TREES, ROCKS, FISH, SLIMES, BATS, GOBLINS, SKELETONS, REGROW, SLIME_RESPAWN, SLIME_MAX_HP, ENEMY_TYPES, ENEMY_SPAWNS, SPELLS, SPELL_KEYS, BASE_HEALTH, HEALTH_PER_LEVEL, BASE_MANA, MANA_PER_LEVEL, MAX_MANA, levelFromXp, maxHealthFor, maxManaFor, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld};
 });

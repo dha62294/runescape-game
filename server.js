@@ -6,7 +6,7 @@ const { randomUUID, randomBytes, createHash, timingSafeEqual, scrypt: scryptCall
 const { promisify } = require('node:util');
 const { WebSocketServer, WebSocket } = require('ws');
 const scrypt = promisify(scryptCallback);
-const { REGROW, ENEMY_TYPES, SPELLS, MAX_MANA, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
+const { REGROW, ENEMY_TYPES, SPELLS, maxHealthFor, maxManaFor, WEAPONS, HAIR_STYLES, HAIR_COLORS, ARMORS, ACTIONS, DOGS, DOG_BARKS, createWorld } = require('./world-state.js');
 
 const port = Number(process.env.PORT || 3001);
 const hasKey = (obj, key) => Object.prototype.hasOwnProperty.call(obj, String(key));
@@ -227,7 +227,7 @@ async function handleProgress(req, res, url) {
     sendJson(res, error.status || 502, {error:error.status ? error.message : 'Could not reach the save database.'});
   }
 }
-const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'combat', 'magic'];
+const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'combat', 'health', 'magic'];
 const ITEM_KEYS = ['wood', 'ore', 'fish', 'potion', 'bread', 'cheese', 'stew'];
 const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'magic'];
 const ITEM_NAMES = {wood:'Oak log', ore:'Iron ore', fish:'Fresh fish', potion:'Health potion', bread:'Bread', cheese:'Cheese', stew:'Hearty stew'};
@@ -253,9 +253,9 @@ const GATHER_RULES = {
 };
 function defaultProgress() {
   return {
-    x:9, y:13, hp:100, mp:MAX_MANA, coins:20,
+    x:9, y:13, hp:maxHealthFor(0), mp:maxManaFor(0), coins:20,
     inv:{wood:0, ore:0, fish:0, potion:2, bread:1, cheese:0, stew:0},
-    xp:{woodcutting:0, mining:0, fishing:0, combat:0, magic:0},
+    xp:{woodcutting:0, mining:0, fishing:0, combat:0, health:0, magic:0},
     progress:{wood:0, ore:0, slime:0, goblin:0, magic:0},
     claimed:[], kills:0, nodes:{}, weapons:['training'], weapon:'training',
     armors:['cloth'], armor:'cloth', hairStyle:'short', hairColor:'brown',
@@ -273,12 +273,13 @@ function sanitizeProgress(raw) {
   const x = Number(s.x), y = Number(s.y), hp = Number(s.hp), mp = Number(s.mp);
   base.x = Number.isFinite(x) ? Math.max(1, Math.min(36, Math.round(x))) : base.x;
   base.y = Number.isFinite(y) ? Math.max(1, Math.min(26, Math.round(y))) : base.y;
-  base.hp = Number.isFinite(hp) ? Math.max(1, Math.min(100, Math.round(hp))) : 100;
-  base.mp = Number.isFinite(mp) ? Math.max(0, Math.min(MAX_MANA, Math.round(mp))) : MAX_MANA;
   base.coins = safeCount(s.coins, 20);
   base.kills = safeCount(s.kills, 0);
   for (const key of ITEM_KEYS) base.inv[key] = safeCount(s.inv?.[key], base.inv[key]);
   for (const key of SKILL_KEYS) base.xp[key] = safeCount(s.xp?.[key], 0);
+  const maxHp = maxHealthFor(base.xp.health), maxMp = maxManaFor(base.xp.magic);
+  base.hp = Number.isFinite(hp) ? Math.max(1, Math.min(maxHp, Math.round(hp))) : maxHp;
+  base.mp = Number.isFinite(mp) ? Math.max(0, Math.min(maxMp, Math.round(mp))) : maxMp;
   for (const key of PROGRESS_KEYS) base.progress[key] = safeCount(s.progress?.[key], 0);
   base.claimed = Array.isArray(s.claimed) ? [...new Set(s.claimed.filter(id => hasKey(QUEST_RULES, id)))] : [];
   const weapons = Array.isArray(s.weapons) ? s.weapons.filter(id => hasKey(WEAPON_STATS, id)) : [];
@@ -538,10 +539,11 @@ wss.on('connection', (ws, session, loaded) => {
           const reduction = ARMORS[s.armor]?.reduce || 0;
           const hit = Math.max(1, cfg.hit - reduction);
           s.hp = Math.max(0, s.hp - hit);
+          s.xp.health += hit;
           let fainted = false;
           if (s.hp === 0) {
             fainted = true;
-            s.hp = 100; s.x = 9; s.y = 13;
+            s.hp = maxHealthFor(s.xp.health); s.x = 9; s.y = 13;
             s.coins = Math.max(0, s.coins - 10);
             p.x = 9; p.y = 13;
             broadcast({type:'move', player:publicPlayer(p)}, ws);
@@ -581,7 +583,7 @@ wss.on('connection', (ws, session, loaded) => {
         s.xp.magic += 8;
         s.progress.magic = (s.progress.magic || 0) + 1;
         if (spell.heal) {
-          s.hp = Math.min(100, s.hp + spell.heal);
+          s.hp = Math.min(maxHealthFor(s.xp.health), s.hp + spell.heal);
         } else if (e) {
           e.hp = Math.max(0, e.hp - damage);
           killed = e.hp === 0;
@@ -613,9 +615,10 @@ wss.on('connection', (ws, session, loaded) => {
       const item = String(m.item || '');
       if (!hasKey(ITEM_HEAL, item)) return;
       if (!(p.progress.inv[item] > 0)) { rejectAction(p, 'None left.'); return; }
-      if (p.progress.hp >= 100) { rejectAction(p, 'Already at full health.'); return; }
+      const maxHp = maxHealthFor(p.progress.xp.health);
+      if (p.progress.hp >= maxHp) { rejectAction(p, 'Already at full health.'); return; }
       p.progress.inv[item]--;
-      p.progress.hp = Math.min(100, p.progress.hp + ITEM_HEAL[item]);
+      p.progress.hp = Math.min(maxHp, p.progress.hp + ITEM_HEAL[item]);
       const notice = item === 'potion' ? 'Health restored.' : `Ate ${ITEM_NAMES[item]}. +${ITEM_HEAL[item]} HP`;
       sendProgress(p, {notice});
       queueProgressSave(p);
@@ -707,8 +710,9 @@ setInterval(()=>{
   for (const p of players.values()) {
     if (p.account && p.progress && now - p.lastManaAt >= 1100) {
       p.lastManaAt = now;
-      if (p.progress.mp < MAX_MANA) {
-        p.progress.mp = Math.min(MAX_MANA, p.progress.mp + 1);
+      const maxMp = maxManaFor(p.progress.xp.magic);
+      if (p.progress.mp < maxMp) {
+        p.progress.mp = Math.min(maxMp, p.progress.mp + 1);
         p.manaDirty = true;
         send(p.ws, {type:'mana', mp:p.progress.mp});
       }
