@@ -1845,5 +1845,5 @@
     }
   }
 
-  Object.assign(Art, { person: classicHero });
+  Object.assign(Art, { person: classicHero, handTool });
 })(window.EmberArt = window.EmberArt || {}, window.EmberArtCore);

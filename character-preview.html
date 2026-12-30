@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Embervale Character Preview</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 22px 18px 32px;
+        font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: #f1e7cd;
+        background:
+          radial-gradient(1200px 500px at 50% -10%, #315744 0%, transparent 70%),
+          linear-gradient(180deg, #1b2a23 0%, #121b17 100%);
+        min-height: 100vh;
+      }
+      header {
+        max-width: 980px;
+        margin: 0 auto 20px;
+      }
+      .eyebrow {
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #b9a56d;
+        margin-bottom: 6px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #c8d2c4;
+      }
+      .grid {
+        max-width: 980px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+        gap: 12px;
+      }
+      .card {
+        position: relative;
+        padding: 10px 8px 9px;
+        border-radius: 12px;
+        border: 1px solid #2f4438;
+        background: linear-gradient(180deg, #24352b 0%, #1a2820 100%);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
+        text-align: center;
+      }
+      .card canvas {
+        display: block;
+        width: 100%;
+        max-width: 164px;
+        height: auto;
+        margin: 0 auto 4px;
+        border-radius: 8px;
+        background:
+          radial-gradient(circle at 50% 68%, rgba(255, 235, 180, 0.12) 0%, transparent 58%),
+          repeating-conic-gradient(#2b4637 0% 25%, #294233 0% 50%) 0 0 / 46px 46px;
+      }
+      .name {
+        font-size: 12px;
+        font-weight: 700;
+        color: #f4e8c8;
+      }
+      .sub {
+        font-size: 10.5px;
+        color: #a9b8a6;
+        margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="eyebrow">Embervale · Character Art</div>
+      <h1>Player model preview</h1>
+      <p>All armor sets, hair styles, beards, and the trader, drawn with the live game art files. Armor is shown with a matching look.</p>
+    </header>
+    <div class="grid" id="grid"></div>
+    <script src="js/art/core.js"></script>
+    <script src="js/art/characters.js"></script>
+    <script src="js/art/hero.js"></script>
+    <script>
+      (function () {
+        'use strict';
+        const looks = [
+          { name: 'Cloth tunic', sub: 'Short hair · clean shave', armor: 'cloth', hairStyle: 'short', hairColor: '#6a4229', beardStyle: 'none' },
+          { name: 'Leather', sub: 'Ponytail · stubble', armor: 'leather', hairStyle: 'ponytail', hairColor: '#a8743a', beardStyle: 'stubble' },
+          { name: 'Iron', sub: 'Spiky hair · goatee', armor: 'iron', hairStyle: 'spiky', hairColor: '#7b2f24', beardStyle: 'goatee' },
+          { name: 'Steel', sub: 'Bob hair · full beard', armor: 'steel', hairStyle: 'bob', hairColor: '#3b2c24', beardStyle: 'full' },
+          { name: 'Anti-dragon', sub: 'Braids · wizard beard', armor: 'antidragon', hairStyle: 'braids', hairColor: '#231b17', beardStyle: 'wizard' },
+          { name: 'Long hair', sub: 'Cloth tunic', armor: 'cloth', hairStyle: 'long', hairColor: '#2c2320', beardStyle: 'none' },
+          { name: 'Bun', sub: 'Leather · mustache', armor: 'leather', hairStyle: 'bun', hairColor: '#c9a15b', beardStyle: 'mustache' },
+          { name: 'Mohawk', sub: 'Steel · long beard', armor: 'steel', hairStyle: 'mohawk', hairColor: '#d9d2c4', beardStyle: 'long' },
+          { name: 'Afro', sub: 'Anti-dragon · mutton chops', armor: 'antidragon', hairStyle: 'afro', hairColor: '#4a2f1c', beardStyle: 'mutton' },
+          { name: 'Twintails', sub: 'Cloth tunic', armor: 'cloth', hairStyle: 'twintails', hairColor: '#8a5a35', beardStyle: 'none' },
+          { name: 'Trader', sub: 'Village shopkeeper', trader: true },
+          { name: 'Walking · iron sword', sub: 'Steel armor, mid-stride', armor: 'steel', hairStyle: 'short', hairColor: '#6a4229', beardStyle: 'none', weapon: 'iron', moving: true },
+        ];
+        const grid = document.getElementById('grid');
+        for (const look of looks) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          const cv = document.createElement('canvas');
+          cv.width = 164;
+          cv.height = 168;
+          const label = document.createElement('div');
+          label.className = 'name';
+          label.textContent = look.name;
+          const sub = document.createElement('div');
+          sub.className = 'sub';
+          sub.textContent = look.sub;
+          card.append(cv, label, sub);
+          grid.append(card);
+          const c = cv.getContext('2d');
+          const scale = 3;
+          c.setTransform(scale, 0, 0, scale, 20, 14);
+          EmberArt.person(c, 4, 3, !!look.trader, look.moving ? 2500 : 1000, Object.assign({ preview: !look.moving }, look));
+        }
+      })();
+    </script>
+  </body>
+</html>
