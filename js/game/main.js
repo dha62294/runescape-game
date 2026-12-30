@@ -1,0 +1,2197 @@
+/*
+ * Embervale browser game client.
+ * Owns UI state, input, movement, rendering, shops, barber, skills, progress saves, and account screens.
+ * Depends on EmberWorldState, EmberWorld, EmberArt, and the EmberGame* modules.
+ */
+(() => {
+  'use strict';
+  const canvas = document.querySelector('#game'),
+    ctx = canvas.getContext('2d');
+  const $ = (s) => document.querySelector(s);
+  const W = EmberWorldState.MAP_WIDTH,
+    H = EmberWorldState.MAP_HEIGHT,
+    T = 48,
+    MINE_START_X = EmberWorldState.MINE_START_X;
+  const { ENEMY_TYPES, SPELLS, SPELL_KEYS, maxHealthFor, maxManaFor, HAIR_STYLES, HAIR_COLORS, BEARD_STYLES, ARMORS } =
+    EmberWorldState;
+  const mineWall = EmberWorldState.mineWall;
+
+  // ── Loaded game modules ──────────────────────────────────────────────────────
+  const {
+    MINE_ORES,
+    itemInfo,
+    foodInfo,
+    sellPrices,
+    BUILDINGS,
+    buildingAtTile,
+    buildingFronts,
+    entranceAt,
+    skillNames,
+    skillIcons,
+    weaponInfo,
+    quests,
+    initial,
+    hydrateState,
+  } = EmberGameData;
+  const { barkSound } = EmberGameAudio;
+  const { level, xpForLevel, topXpSkill } = EmberGameXp;
+  const { at, distance } = EmberGameRouting;
+
+  // ── Local game state and persistence ─────────────────────────────────────────
+  const playerKey = (() => {
+    let k = localStorage.getItem('embervale.playerKey');
+    if (!k) {
+      k =
+        typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+      localStorage.setItem('embervale.playerKey', k);
+    }
+    return k;
+  })();
+  let currentAccount = null;
+  let authLocked = true;
+  const localSaveKey = () => (currentAccount ? 'embervale.save.account.' + currentAccount.id : 'embervale.save');
+  let state = initial();
+  try {
+    state = hydrateState(JSON.parse(localStorage.getItem(localSaveKey())));
+  } catch {}
+  let lastFrontKey = null,
+    entryPrimed = false;
+  let tab = 'inventory',
+    target = null,
+    path = [],
+    actionTick = 0,
+    lastCastAt = 0,
+    toastTimer = 0,
+    hover = null,
+    hoverDog = null,
+    hoverPeer = null,
+    followingPlayerId = null,
+    followingPlayerName = '',
+    keys = new Set(),
+    last = 0,
+    lastMana = Date.now(),
+    lastSave = Date.now();
+  const visual = { x: state.x, y: state.y };
+  const effects = [];
+  const peerActions = new Map();
+  const speechBubbles = new Map();
+  let activeAction = null,
+    previousFrame = Date.now();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const isTouch = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches || (window.innerWidth || 0) <= 560);
+  const mapZoom = () => (isTouch() ? 0.72 : 1);
+  function burst(kind, x, y, label = '', showAction = true) {
+    effects.push({ kind, x, y, label, at: Date.now(), life: kind === 'combat' ? 660 : 900 });
+    if (effects.length > 45) effects.shift();
+    const animKind = MINE_ORES.includes(kind) ? 'rock' : kind;
+    if (showAction && ['tree', 'rock', 'fish', 'combat', 'magic'].includes(animKind))
+      activeAction = { kind: animKind, at: Date.now() };
+  }
+  let lastHurtAt = 0;
+  function showPlayerHealth() {
+    lastHurtAt = Date.now();
+  }
+  const objects = [];
+  const enemies = [];
+  const rand = (x, y) => {
+    let v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const road = (x, y) => Math.abs(y - 13) <= 1 || (Math.abs(x - 9) <= 1 && y >= 8 && y <= 20);
+  const pond = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
+  const mountain = (x, y) => x > 27 && y < 12 && rand(x, y) > 0.19;
+  const blocked = (x, y) =>
+    x < 1 ||
+    y < 1 ||
+    x >= W - 1 ||
+    y >= H - 1 ||
+    pond(x, y) ||
+    mineWall(x, y) ||
+    Boolean(buildingAtTile(x, y)) ||
+    objects.some((o) => o.x === x && o.y === y && o.type !== 'fish');
+  const isObject = (o) => 'cool' in o;
+  const isEnemy = (e) => 'deadUntil' in e;
+  // Shared landmarks and resource clusters come from js/shared/world-state/ so client and server agree.
+  const seedWorld = EmberWorldState.createWorld();
+  for (const n of seedWorld.nodes.values())
+    objects.push({ type: n.type, x: n.x, y: n.y, id: n.id, cool: state.nodes?.[n.id] || 0 });
+  for (const e of seedWorld.enemies) enemies.push({ ...e });
+  const dogs = EmberWorldState.DOGS.map((d) => ({ ...d }));
+  const findDog = (id) => dogs.find((d) => d.id === id);
+  // ── Sound, dogs, and shared action helpers ───────────────────────────────────
+  // Sound effects come from EmberGameAudio.
+  function showBark(dog, text, self) {
+    speechBubbles.set('dog:' + dog.id, { name: dog.name, text, at: Date.now() });
+    effects.push({ kind: 'bark', x: dog.x, y: dog.y, label: '', at: Date.now(), life: 700 });
+    barkSound(dog.coat, dog.id);
+    // On touch screens the speech bubble is the dialog; a toast would cover it.
+    if (self && !isTouch()) toast(`${dog.name} barks: ${text}`);
+  }
+  function barkDog(dog) {
+    if (target === dog) target = null;
+    hoverDog = null;
+    hover = null;
+    if (online()) EmberWorld.bark(dog.id);
+    else {
+      const list = EmberWorldState.DOG_BARKS[dog.id] || ['Woof!'];
+      showBark(dog, list[Math.floor(Math.random() * list.length)], true);
+    }
+  }
+  const online = () => EmberWorld.connected;
+  const gameNow = () => (online() ? EmberWorld.serverNow() : Date.now());
+  function worldAction(kind, label = '') {
+    if (online()) EmberWorld.action(kind, label);
+    else burst(kind === 'reward' ? 'reward' : 'heal', state.x, state.y, label);
+  }
+  const findObject = (id) => objects.find((o) => o.id === id);
+  const findEnemy = (id) => enemies.find((e) => e.id === id);
+  const canvasPos = (ev) => {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - r.left) * canvas.width) / r.width,
+      y: ((ev.clientY - r.top) * canvas.height) / r.height,
+    };
+  };
+  let dpr = 1,
+    cw = 0,
+    ch = 0,
+    lastSentX = state.x,
+    lastSentY = state.y,
+    lastSentAt = 0;
+  function resize() {
+    const r = canvas.getBoundingClientRect(),
+      zoom = mapZoom();
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    cw = r.width / zoom;
+    ch = r.height / zoom;
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
+  }
+  new ResizeObserver(resize).observe(canvas);
+  function camera() {
+    return {
+      x: Math.max(0, Math.min(W * T - cw, (visual.x + 0.5) * T - cw / 2)),
+      y: Math.max(0, Math.min(H * T - ch, (visual.y + 0.5) * T - ch / 2)),
+    };
+  }
+  // Tile/camera helper and pathfinding wrapper, using the game blocked predicate.
+  const route = (start, end, range = 0) => EmberGameRouting.route(start, end, range, blocked);
+  function peerAtTile(x, y) {
+    return EmberWorld.list().find((p) => Math.round(p.visualX) === x && Math.round(p.visualY) === y);
+  }
+  function stopFollowing(notify = false) {
+    const name = followingPlayerName;
+    followingPlayerId = null;
+    followingPlayerName = '';
+    path = [];
+    if (notify && name) toast(`Stopped following ${name}.`);
+  }
+  function refreshFollowPath() {
+    if (!followingPlayerId) return;
+    const peer = online() && EmberWorld.list().find((p) => p.id === followingPlayerId);
+    if (!peer) {
+      stopFollowing(true);
+      return;
+    }
+    const destinations = [
+      [peer.x + 1, peer.y],
+      [peer.x - 1, peer.y],
+      [peer.x, peer.y + 1],
+      [peer.x, peer.y - 1],
+    ]
+      .map(([x, y]) => ({ x, y }))
+      .filter((p) => p.x >= 0 && p.y >= 0 && p.x < W && p.y < H && !blocked(p.x, p.y))
+      .sort((a, b) => distance(state, a) - distance(state, b));
+    const next = destinations[0];
+    if (!next) {
+      path = [];
+      return;
+    }
+    const goal = path.at(-1) || state;
+    if (goal.x !== next.x || goal.y !== next.y) path = route(state, next);
+  }
+  function toast(s) {
+    const e = $('#toast');
+    e.textContent = s;
+    e.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => e.classList.remove('show'), 2600);
+    $('#field-note').textContent = s;
+  }
+  let cloudReady = false,
+    cloudAvailable = null,
+    cloudTimer = 0,
+    cloudSaving = false,
+    cloudPending = false,
+    serverProgress = false;
+  const serverOwnsProgress = () => serverProgress && online();
+  function setSaveStatus(text) {
+    const el = $('#save-status');
+    if (el) el.textContent = text;
+  }
+  function scheduleCloudSave(delay = 1500) {
+    if (serverOwnsProgress() || !cloudReady || cloudAvailable === false || cloudTimer) return;
+    cloudTimer = setTimeout(() => {
+      cloudTimer = 0;
+      pushProgress();
+    }, delay);
+  }
+  function save() {
+    state.savedAt = Date.now();
+    localStorage.setItem(localSaveKey(), JSON.stringify(state));
+    scheduleCloudSave();
+  }
+  async function pushProgress(beacon = false) {
+    if (serverOwnsProgress() || !cloudReady || cloudAvailable === false) return;
+    const payload = {
+      key: playerKey,
+      name: EmberWorld.name,
+      state: { ...state, savedAt: state.savedAt || Date.now() },
+    };
+    if (beacon && navigator.sendBeacon) {
+      navigator.sendBeacon('/api/progress', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+      return;
+    }
+    if (cloudSaving) {
+      cloudPending = true;
+      return;
+    }
+    cloudSaving = true;
+    setSaveStatus('Saving progress…');
+    try {
+      const res = await fetch('/api/progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 503) {
+        cloudAvailable = false;
+        setSaveStatus('Saved in this browser only');
+        return;
+      }
+      if (!res.ok) throw Error('Cloud save failed.');
+      cloudAvailable = true;
+      setSaveStatus('Progress saved to Supabase');
+    } catch {
+      setSaveStatus('Saved in this browser only');
+    } finally {
+      cloudSaving = false;
+      if (cloudPending) {
+        cloudPending = false;
+        scheduleCloudSave(500);
+      }
+    }
+  }
+  async function loadCloudProgress(preferRemote = false) {
+    setSaveStatus('Checking cloud save…');
+    try {
+      const res = await fetch('/api/progress?key=' + encodeURIComponent(playerKey));
+      if (res.status === 503) {
+        cloudAvailable = false;
+        cloudReady = true;
+        setSaveStatus('Saved in this browser only');
+        return;
+      }
+      if (!res.ok) throw Error('Cloud load failed.');
+      const data = await res.json();
+      cloudAvailable = true;
+      if (serverOwnsProgress()) {
+        cloudReady = true;
+        setSaveStatus('Progress saved on server');
+        return;
+      }
+      const remoteAt = Math.max(Number(data.save?.savedAt) || 0, Date.parse(data.updatedAt || '') || 0);
+      const localAt = Number(state.savedAt) || 0;
+      if (data.save && (preferRemote || remoteAt >= localAt)) {
+        state = hydrateState(data.save);
+        visual.x = state.x;
+        visual.y = state.y;
+        target = null;
+        path = [];
+        stopFollowing();
+        entryPrimed = false;
+        lastFrontKey = null;
+        cloudReady = true;
+        updateUI();
+        if (online()) {
+          EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+          EmberWorld.weapon(state.weapon);
+        }
+        setSaveStatus('Progress loaded from Supabase');
+      } else {
+        cloudReady = true;
+        if (!data.save || preferRemote || localAt > remoteAt) scheduleCloudSave(0);
+        setSaveStatus('Progress saved to Supabase');
+      }
+    } catch {
+      cloudReady = true;
+      setSaveStatus('Saved in this browser only');
+    }
+  }
+  function resetCloudState() {
+    cloudReady = false;
+    cloudAvailable = null;
+    clearTimeout(cloudTimer);
+    cloudTimer = 0;
+    cloudPending = false;
+    cloudSaving = false;
+  }
+  function updateAuthUI() {
+    const btn = $('#account-button'),
+      label = $('#account-name');
+    if (!btn) return;
+    label.textContent = currentAccount ? currentAccount.username : 'Sign in';
+    btn.classList.toggle('online', Boolean(currentAccount));
+    btn.title = currentAccount ? `Signed in as ${currentAccount.username}` : 'Sign in or create an account';
+  }
+  function sessionEnded(message) {
+    if (!currentAccount) return;
+    currentAccount = null;
+    authLocked = true;
+    serverProgress = false;
+    resetCloudState();
+    document.body.classList.add('auth-locked');
+    setSaveStatus('Sign in to play');
+    updateAuthUI();
+    for (const dialog of document.querySelectorAll('dialog[open]')) if (dialog !== authDialog) dialog.close();
+    if (authDialog.open) authDialog.close();
+    showAuthDialog(message || 'This account was signed in on another device.');
+  }
+  async function accountChanged(account) {
+    const firstTime = !localStorage.getItem('embervale.welcomed');
+    currentAccount = account;
+    authLocked = false;
+    document.body.classList.remove('auth-locked');
+    const cached = localStorage.getItem(localSaveKey());
+    if (cached) {
+      try {
+        state = hydrateState(JSON.parse(cached));
+        visual.x = state.x;
+        visual.y = state.y;
+        target = null;
+        path = [];
+        stopFollowing();
+      } catch {}
+    } else {
+      state = initial();
+      visual.x = state.x;
+      visual.y = state.y;
+      target = null;
+      path = [];
+      stopFollowing();
+      effects.length = 0;
+    }
+    const username = account.username;
+    localStorage.setItem('embervale.playerName', username);
+    localStorage.setItem('embervale.welcomed', '1');
+    EmberWorld.name = username;
+    if (authDialog.open) authDialog.close();
+    if (nameDialog.open) nameDialog.close();
+    updateAuthUI();
+    updateUI();
+    if (firstTime)
+      setTimeout(() => {
+        if (!authDialog.open && !nameDialog.open) help.showModal();
+      }, 350);
+    resetCloudState();
+    serverProgress = false;
+    if (EmberWorld.endpoint) EmberWorld.reconnect();
+    loadCloudProgress(true);
+  }
+  async function initAuth() {
+    try {
+      const res = await fetch('/api/auth/me');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user) {
+          currentAccount = data.user;
+          authLocked = false;
+          document.body.classList.remove('auth-locked');
+          const cached = localStorage.getItem(localSaveKey());
+          if (cached) {
+            try {
+              state = hydrateState(JSON.parse(cached));
+              visual.x = state.x;
+              visual.y = state.y;
+            } catch {}
+          }
+          localStorage.setItem('embervale.playerName', currentAccount.username);
+          localStorage.setItem('embervale.welcomed', '1');
+          EmberWorld.name = currentAccount.username;
+          if (nameDialog.open) nameDialog.close();
+        }
+      }
+    } catch {}
+    updateAuthUI();
+    if (currentAccount) {
+      if (serverOwnsProgress()) {
+        cloudReady = true;
+        setSaveStatus('Progress saved on server');
+        updateUI();
+        return;
+      }
+      loadCloudProgress();
+      return;
+    }
+    authLocked = true;
+    document.body.classList.add('auth-locked');
+    setSaveStatus('Sign in to play');
+    showAuthDialog();
+  }
+  // ── Skills, XP tracker, and HUD updates ──────────────────────────────────────
+  let xpSkill = 'woodcutting';
+  function updateXpHud() {
+    if (!skillNames[xpSkill]) xpSkill = 'woodcutting';
+    const xp = Math.max(0, Number(state.xp?.[xpSkill]) || 0),
+      l = level(xp),
+      prev = xpForLevel(l),
+      next = xpForLevel(l + 1),
+      span = Math.max(1, next - prev);
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    set('xp-icon', skillIcons[xpSkill] || '✨');
+    set('xp-skill', skillNames[xpSkill]);
+    set('xp-level', `Lv. ${l}`);
+    set('xp-progress', `${Math.floor(xp - prev)} / ${span} XP`);
+    set('xp-next', `Next: Lv. ${l + 1}`);
+    const bar = document.getElementById('xp-bar');
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, ((xp - prev) / span) * 100))}%`;
+  }
+  function spawnXpDrop(skill, amount) {
+    const box = document.getElementById('xp-drops');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'xp-drop';
+    const icon = document.createElement('span');
+    icon.textContent = skillIcons[skill] || '✨';
+    const value = document.createElement('b');
+    value.textContent = `+${Math.floor(amount).toLocaleString()} XP`;
+    row.append(icon, value);
+    box.append(row);
+    while (box.childElementCount > 5) box.firstElementChild.remove();
+    setTimeout(() => row.remove(), 2500);
+  }
+  function showXpGain(skill, amount) {
+    const gain = Math.floor(Number(amount) || 0);
+    if (gain <= 0 || !skillNames[skill]) return;
+    xpSkill = skill;
+    updateXpHud();
+    spawnXpDrop(skill, gain);
+  }
+  function exp(skill, n) {
+    const before = level(state.xp[skill]);
+    state.xp[skill] += n;
+    showXpGain(skill, n);
+    if (level(state.xp[skill]) > before) toast(`${skillNames[skill]} reached level ${level(state.xp[skill])}!`);
+  }
+  function updateManaUI() {
+    const maxMp = maxManaFor(state.xp.magic);
+    $('#mana-text').textContent = `${Math.floor(state.mp)} / ${maxMp}`;
+    $('#mana-bar').style.width = (state.mp / maxMp) * 100 + '%';
+  }
+  function updateUI() {
+    let lvl = level(Object.values(state.xp).reduce((a, b) => a + b, 0));
+    $('#level').textContent = lvl;
+    $('#coins').textContent = state.coins;
+    const maxHp = maxHealthFor(state.xp.health);
+    $('#health-text').textContent = `${state.hp} / ${maxHp}`;
+    $('#health-bar').style.width = (state.hp / maxHp) * 100 + '%';
+    updateManaUI();
+    updateXpHud();
+    $('#day').textContent = `Day ${1 + Math.floor((Date.now() - started) / 180000)}`;
+    $('#location').textContent =
+      state.x >= MINE_START_X
+        ? 'Deep Mine'
+        : state.x > 27 && state.y < 13
+          ? 'Iron Ridge'
+          : state.y > 17 && state.x < 11
+            ? 'Stillwater Pond'
+            : state.x < 15
+              ? 'Oakmeadow'
+              : 'The Wildlands';
+    if ($('#area-name')) $('#area-name').textContent = state.x >= MINE_START_X ? 'DEEP MINE' : 'OAKMEADOW VILLAGE';
+    renderPanel();
+    save();
+  }
+  function applyServerProgress(m) {
+    const oldXp = { ...state.xp };
+    const next = hydrateState({ ...m.state, nodes: { ...(state.nodes || {}) } });
+    if (!(m.initial || m.teleport || m.reset)) {
+      next.x = state.x;
+      next.y = state.y;
+    }
+    state = next;
+    serverProgress = true;
+    cloudReady = true;
+    cloudAvailable = true;
+    if (m.initial || m.teleport || m.reset) {
+      visual.x = state.x;
+      visual.y = state.y;
+      target = null;
+      path = [];
+      stopFollowing();
+      entryPrimed = false;
+      lastFrontKey = null;
+    }
+    const gains = [];
+    for (const skill of Object.keys(skillNames)) {
+      const beforeXp = Number(oldXp[skill]) || 0,
+        afterXp = Number(state.xp[skill]) || 0;
+      if (level(afterXp) > level(beforeXp)) toast(`${skillNames[skill]} reached level ${level(afterXp)}!`);
+      if (!m.initial && !m.reset && afterXp > beforeXp) gains.push([skill, afterXp - beforeXp]);
+    }
+    if (m.initial || m.reset) xpSkill = topXpSkill(state.xp);
+    for (const [skill, gain] of gains) showXpGain(skill, gain);
+    if (gains.length) xpSkill = gains.reduce((best, gain) => (gain[1] > best[1] ? gain : best))[0];
+    if (m.notice) toast(m.notice);
+    setSaveStatus('Progress saved on server');
+    updateUI();
+    if (shopDialog.open && interiorType) renderInterior();
+  }
+  function applyServerMana(m) {
+    if (!serverProgress || !Number.isFinite(m.mp)) return;
+    state.mp = Math.max(0, Math.min(maxManaFor(state.xp.magic), m.mp));
+    updateManaUI();
+    if (tab === 'magic') renderPanel();
+  }
+  function syncLoadout() {
+    if (serverOwnsProgress()) EmberWorld.loadout(state.spell, state.armed);
+  }
+  const started = Date.now();
+  // ── Panels, shops, barber, gathering, and combat ────────────────────────────
+  function drawHeroPreview() {
+    const cv = document.querySelector('#hero-preview');
+    if (!cv) return;
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.save();
+    c.setTransform(2.5, 0, 0, 2.5, 0, 0);
+    EmberArt.person(c, 4, 3, false, Date.now(), {
+      preview: true,
+      hairStyle: state.hairStyle,
+      hairColor: HAIR_COLORS[state.hairColor].hex,
+      beardStyle: state.beardStyle,
+      armor: state.armor,
+    });
+    c.restore();
+  }
+  function renderPanel() {
+    const p = $('#panel-content');
+    if (tab === 'inventory') {
+      const usable = ['potion', 'bread', 'cheese', 'stew'].filter((id) => (state.inv[id] || 0) > 0);
+      const slots =
+        Object.entries(itemInfo)
+          .map(
+            ([id, [icon, name]]) =>
+              `<div class="slot ${state.inv[id] ? '' : 'empty'}" title="${name}"><span class="slot-icon">${icon}</span><span class="slot-name">${name}</span>${state.inv[id] ? `<span class="slot-count">${state.inv[id]}</span>` : ''}</div>`,
+          )
+          .join('') +
+        Array.from(
+          { length: Math.max(0, 16 - Object.keys(itemInfo).length) },
+          () => '<div class="slot empty"></div>',
+        ).join('');
+      p.innerHTML = `<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length ? `<div class="provision-row">${usable.map((id) => `<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id === 'potion' ? 40 : foodInfo[id].heal} HP)</button>`).join('')}</div>` : ''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${BEARD_STYLES[state.beardStyle]} · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair, beard, and color; the other shops sell armor, food, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce ? `reduces damage by ${ARMORS[state.armor].reduce}` : 'no damage reduction'})</p>${state.weapons.map((id) => `<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon === id ? 'disabled' : ''}>${state.weapon === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}${state.armors.map((id) => `<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor === id ? 'disabled' : ''}>${state.armor === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;
+      drawHeroPreview();
+    } else if (tab === 'quests') {
+      p.innerHTML =
+        `<div class="eyebrow">FOLLOW THE TRAIL</div><h2>Quests</h2><p class="subtext">Small deeds make a great adventurer.</p>` +
+        quests
+          .map((q) => {
+            let n = Math.min(q.need, state.progress[q.id] || 0),
+              done = state.claimed.includes(q.id);
+            return `<div class="quest"><div class="quest-head"><span class="quest-icon">${q.icon}</span><strong>${q.title}</strong></div><p>${q.desc}</p><div class="quest-progress"><div style="width:${(n / q.need) * 100}%"></div></div><div class="quest-foot"><span>${done ? 'Completed' : `${n} / ${q.need} · ◈ ${q.reward}`}</span><button data-claim="${q.id}" ${n < q.need || done ? 'disabled' : ''}>${done ? 'Done' : 'Claim'}</button></div></div>`;
+          })
+          .join('');
+    } else if (tab === 'magic') {
+      p.innerHTML =
+        `<div class="eyebrow">ARCANE ARTS</div><h2>Magic</h2><p class="subtext">Mana recharges over time and grows with your Magic level. Cast Mend to heal yourself, or arm a damage spell and click a monster to strike from range.</p><div class="health-label mana-label"><span>✦ MANA</span><b>${Math.floor(state.mp)} / ${maxManaFor(state.xp.magic)}</b></div><div class="bar mana-bar"><div style="width:${(state.mp / maxManaFor(state.xp.magic)) * 100}%"></div></div><div class="divider"></div>` +
+        SPELL_KEYS.map((id, i) => {
+          const s = SPELLS[id],
+            armed = state.armed && state.spell === id;
+          return `<div class="spell ${state.spell === id ? 'selected' : ''}"><div class="spell-top"><span>${s.icon} ${s.name}</span><b>${s.mana} mana</b></div><p>${s.damage ? `Deals ${s.damage}+ damage · range ${s.range} tiles` : `Restores ${s.heal} health`}</p><div class="spell-actions">${s.heal ? '' : `<button data-arm="${id}" class="${armed ? 'active' : ''}">${armed ? 'Armed' : 'Arm'}</button>`}<button data-cast="${id}">Cast · ${i + 1}</button></div></div>`;
+        }).join('') +
+        `<div class="divider"></div><button class="primary spell-melee" data-melee="1">${state.armed ? 'Switch to sword & tools' : 'Sword & tool mode active'}</button>`;
+    } else {
+      p.innerHTML =
+        `<div class="eyebrow">LEARN BY DOING</div><h2>Skills</h2><p class="subtext">Each action makes you a little stronger.</p>` +
+        Object.entries(skillNames)
+          .map(([id, name]) => {
+            const xp = state.xp[id],
+              l = level(xp),
+              next = 45 * l * l,
+              prev = 45 * (l - 1) * (l - 1);
+            return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0, ((xp - prev) / (next - prev)) * 100)}%"></div></div></div>`;
+          })
+          .join('') +
+        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+    }
+  }
+  function gatherReward(o, cool) {
+    const cfg = {
+      tree: ['wood', 'woodcutting', 8, 'Chopped an oak log.'],
+      rock: ['ore', 'mining', 10, 'Mined iron ore.'],
+      coal: ['coal', 'mining', 14, 'Mined coal.'],
+      silver: ['silver', 'mining', 18, 'Mined silver ore.'],
+      gold: ['gold', 'mining', 24, 'Mined gold ore.'],
+      gem: ['gem', 'mining', 30, 'Mined a gem.'],
+      fish: ['fish', 'fishing', 7, 'Caught a fresh fish.'],
+    }[o.type];
+    if (!cfg) return;
+    state.inv[cfg[0]]++;
+    exp(cfg[1], cfg[2]);
+    if (state.progress[cfg[0]] !== undefined) state.progress[cfg[0]]++;
+    o.cool = cool;
+    state.nodes[o.id] = cool;
+    burst(o.type, o.x, o.y, '+1 ' + itemInfo[cfg[0]][1]);
+    toast(cfg[3]);
+    target = null;
+    updateUI();
+  }
+  function interact(o, now) {
+    const t = gameNow();
+    if (o.cool > t) {
+      const seconds = Math.ceil((o.cool - t) / 1000);
+      toast(
+        o.type === 'tree'
+          ? `This tree regrows in ${seconds}s.`
+          : o.type === 'fish'
+            ? `The fishing spot is available again in ${seconds}s.`
+            : `This ore regrows in ${seconds}s.`,
+      );
+      target = null;
+      return;
+    }
+    if (online()) {
+      target = null;
+      EmberWorld.gather(o.id);
+      return;
+    }
+    gatherReward(o, t + EmberWorldState.REGROW[o.type]);
+  }
+  function drawBarberPreview() {
+    const cv = document.querySelector('#barber-preview');
+    if (!cv) return;
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, cv.width, cv.height);
+    c.save();
+    c.setTransform(3.35, 0, 0, 3.35, 0, 0);
+    EmberArt.person(c, 4, 3, false, Date.now(), {
+      preview: true,
+      hairStyle: state.hairStyle,
+      hairColor: HAIR_COLORS[state.hairColor].hex,
+      beardStyle: state.beardStyle,
+      armor: state.armor,
+    });
+    c.restore();
+  }
+  function renderBarberDialog() {
+    const styles = document.querySelector('#barber-styles');
+    if (!styles) return;
+    styles.innerHTML = Object.entries(HAIR_STYLES)
+      .map(
+        ([id, name]) =>
+          `<button class="${state.hairStyle === id ? 'active' : ''}" data-hairstyle="${id}">${name}</button>`,
+      )
+      .join('');
+    document.querySelector('#barber-colors').innerHTML = Object.entries(HAIR_COLORS)
+      .map(
+        ([id, c]) =>
+          `<button class="hair-swatch ${state.hairColor === id ? 'active' : ''}" data-haircolor="${id}" title="${c.name}" aria-label="${c.name}" style="--swatch:${c.hex}"></button>`,
+      )
+      .join('');
+    const beards = document.querySelector('#barber-beards');
+    if (beards)
+      beards.innerHTML = Object.entries(BEARD_STYLES)
+        .map(
+          ([id, name]) =>
+            `<button class="${state.beardStyle === id ? 'active' : ''}" data-beard="${id}">${name}</button>`,
+        )
+        .join('');
+    document.querySelector('#barber-current').textContent =
+      `${HAIR_STYLES[state.hairStyle]} · ${HAIR_COLORS[state.hairColor].name} · ${BEARD_STYLES[state.beardStyle]}`;
+    drawBarberPreview();
+  }
+  function openBarber() {
+    renderBarberDialog();
+    const d = $('#barber-dialog');
+    if (!d.open) d.showModal();
+  }
+  function useProvision(id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.use(id);
+      return;
+    }
+    if (id === 'potion') {
+      if (!state.inv.potion) {
+        toast('No potions left.');
+        return;
+      }
+      const maxHp = maxHealthFor(state.xp.health);
+      if (state.hp >= maxHp) {
+        toast('Already at full health.');
+        return;
+      }
+      state.inv.potion--;
+      state.hp = Math.min(maxHp, state.hp + 40);
+      worldAction('heal', '+40 HP');
+      toast('Health restored.');
+      updateUI();
+      return;
+    }
+    const fi = foodInfo[id];
+    if (!fi) return;
+    if (!(state.inv[id] > 0)) {
+      toast('None left.');
+      return;
+    }
+    const maxHp = maxHealthFor(state.xp.health);
+    if (state.hp >= maxHp) {
+      toast('Already at full health.');
+      return;
+    }
+    state.inv[id]--;
+    state.hp = Math.min(maxHp, state.hp + fi.heal);
+    worldAction('heal', `+${fi.heal} HP`);
+    toast(`Ate ${itemInfo[id][1]}. +${fi.heal} HP`);
+    updateUI();
+  }
+  function buyShopWeapon(id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.shop('buyweapon', id);
+      return;
+    }
+    const w = weaponInfo[id];
+    if (!w || state.weapons.includes(id)) return;
+    if (state.coins < w.price) {
+      toast('Not enough coins.');
+      return;
+    }
+    state.coins -= w.price;
+    state.weapons.push(id);
+    state.weapon = id;
+    EmberWorld.weapon(id);
+    toast(`Bought and equipped ${w.name}.`);
+    updateUI();
+  }
+  function buyShopArmor(id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.shop('buyarmor', id);
+      return;
+    }
+    const a = ARMORS[id];
+    if (!a || state.armors.includes(id)) return;
+    if (state.coins < a.price) {
+      toast('Not enough coins.');
+      return;
+    }
+    state.coins -= a.price;
+    state.armors.push(id);
+    state.armor = id;
+    if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+    toast(`Bought and equipped ${a.name}.`);
+    updateUI();
+  }
+  function buyFood(id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.shop('buyfood', id);
+      return;
+    }
+    if (id === 'potion') {
+      if (state.coins < 25) {
+        toast('Not enough coins.');
+        return;
+      }
+      state.coins -= 25;
+      state.inv.potion = (state.inv.potion || 0) + 1;
+      toast('Bought a health potion.');
+      updateUI();
+      return;
+    }
+    const f = foodInfo[id];
+    if (!f) return;
+    if (state.coins < f.price) {
+      toast('Not enough coins.');
+      return;
+    }
+    state.coins -= f.price;
+    state.inv[id] = (state.inv[id] || 0) + 1;
+    toast(`Bought ${itemInfo[id][1]}.`);
+    updateUI();
+  }
+  function sellResource(id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.shop('sell', id);
+      return;
+    }
+    if (!(state.inv[id] > 0)) {
+      toast('You have none to sell.');
+      return;
+    }
+    state.inv[id]--;
+    state.coins += sellPrices[id];
+    toast(`Sold ${itemInfo[id][1]} for ${sellPrices[id]} coins.`);
+    updateUI();
+  }
+  function renderInterior() {
+    if (interiorType === 'armor') {
+      $('#shop-eyebrow').textContent = 'INSIDE THE ARMOR SHOP';
+      $('#shop-title').textContent = 'Steel & Shield';
+      $('#shop-sub').textContent = 'Armor and swords for every adventurer. Buying gear equips it right away.';
+      const armors = Object.entries(ARMORS)
+        .filter(([id]) => id !== 'cloth')
+        .map(([id, a]) => {
+          const owned = state.armors.includes(id);
+          return `<div class="shop"><span>${a.icon} ${a.name}<small>${a.desc}${owned ? ' · Owned' : ''}</small></span><button data-buyarmor="${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${a.price}`}</button></div>`;
+        })
+        .join('');
+      const weapons = ['bronze', 'iron']
+        .map((id) => {
+          const w = weaponInfo[id],
+            owned = state.weapons.includes(id);
+          return `<div class="shop"><span>${w.icon} ${w.name}<small>+${w.bonus} damage${owned ? ' · Owned' : ''}</small></span><button data-buyweapon="${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${w.price}`}</button></div>`;
+        })
+        .join('');
+      $('#shop-body').innerHTML =
+        `<div class="section-label">ARMOR</div>${armors}<div class="divider"></div><div class="section-label">SWORDS</div>${weapons}`;
+    } else if (interiorType === 'food') {
+      $('#shop-eyebrow').textContent = 'INSIDE THE FOOD SHOP';
+      $('#shop-title').textContent = 'Hearth & Harvest';
+      $('#shop-sub').textContent = 'Hot food and potions. Eat here or use provisions from your Bag.';
+      const buy = Object.entries(foodInfo)
+        .map(
+          ([id, f]) =>
+            `<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Restores ${f.heal} health · Owned: ${state.inv[id] || 0}</small></span><button data-buyfood="${id}">Buy · ◈ ${f.price}</button></div>`,
+        )
+        .join('');
+      const eat = [
+        ['potion', 40],
+        ['bread', foodInfo.bread.heal],
+        ['cheese', foodInfo.cheese.heal],
+        ['stew', foodInfo.stew.heal],
+      ]
+        .filter(([id]) => (state.inv[id] || 0) > 0)
+        .map(
+          ([id, heal]) =>
+            `<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Owned: ${state.inv[id]} · Restores ${heal} health</small></span><button data-eat="${id}">Use</button></div>`,
+        )
+        .join('');
+      $('#shop-body').innerHTML =
+        `<div class="section-label">FOR SALE</div>${buy}<div class="shop"><span>🧪 Health potion<small>Restores 40 health · Owned: ${state.inv.potion || 0}</small></span><button data-buyfood="potion">Buy · ◈ 25</button></div><div class="divider"></div><div class="section-label">YOUR PROVISIONS</div>${eat || '<p class="subtext">You have no food yet.</p>'}`;
+    } else {
+      $('#shop-eyebrow').textContent = 'INSIDE THE SELL SHOP';
+      $('#shop-title').textContent = 'Oakmeadow Exchange';
+      $('#shop-sub').textContent = 'Sell logs, ore, and fish for coins.';
+      const goods = Object.entries(sellPrices)
+        .map(([id, price]) => {
+          const n = state.inv[id] || 0;
+          return `<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Owned: ${n}</small></span><button data-sellitem="${id}" ${n ? '' : 'disabled'}>Sell · ◈ ${price}</button></div>`;
+        })
+        .join('');
+      $('#shop-body').innerHTML =
+        `<div class="section-label">RESOURCES</div>${goods}<div class="divider"></div><p class="subtext">Gather wood, ore, fish, and mine finds, then come back to sell them.</p>`;
+    }
+  }
+  function openInterior(type) {
+    interiorType = type;
+    shopDialog.dataset.theme = type;
+    renderInterior();
+    if (!shopDialog.open) shopDialog.showModal();
+  }
+  function enterBuilding(b) {
+    if (b.type === 'barber') openBarber();
+    else openInterior(b.type);
+  }
+  function checkBuildingEntry() {
+    const b = entranceAt(state.x, state.y);
+    if (!b) {
+      lastFrontKey = null;
+      entryPrimed = true;
+      return;
+    }
+    const key = b.type + ':' + state.x + ':' + state.y;
+    if (!entryPrimed) {
+      entryPrimed = true;
+      lastFrontKey = key;
+      return;
+    }
+    if (lastFrontKey === key || path.length) return;
+    if (Math.abs(visual.x - state.x) + Math.abs(visual.y - state.y) > 0.2) return;
+    if (document.querySelector('dialog[open]')) return;
+    lastFrontKey = key;
+    enterBuilding(b);
+  }
+  function combatResult(e, damage, killed, spellId) {
+    const cfg = ENEMY_TYPES[e.type] || ENEMY_TYPES.slime;
+    burst(spellId ? 'magic' : 'combat', e.x, e.y, '−' + damage, !spellId);
+    if (spellId) {
+      exp('magic', 8);
+      state.progress.magic = (state.progress.magic || 0) + 1;
+    } else exp('combat', cfg.xp);
+    if (killed) {
+      state.kills++;
+      state.progress[e.type] = (state.progress[e.type] || 0) + 1;
+      state.coins += cfg.coins;
+      toast(`${cfg.name} defeated! +${cfg.coins} coins`);
+      target = null;
+    } else {
+      const hit = Math.max(1, cfg.hit - (ARMORS[state.armor]?.reduce || 0));
+      state.hp = Math.max(0, state.hp - hit);
+      exp('health', hit);
+      showPlayerHealth();
+      toast(`You strike the ${cfg.name.toLowerCase()}! −${hit} health`);
+      if (state.hp === 0) {
+        state.hp = maxHealthFor(state.xp.health);
+        state.x = 9;
+        state.y = 13;
+        visual.x = 9;
+        visual.y = 13;
+        path = [];
+        target = null;
+        state.coins = Math.max(0, state.coins - 10);
+        toast('You fainted and woke up in Oakmeadow.');
+      }
+    }
+    updateUI();
+  }
+  function attack(e, now) {
+    const t = gameNow();
+    if (e.deadUntil > t) return;
+    if (now - actionTick < 750) return;
+    actionTick = now;
+    const damage = 14 + level(state.xp.combat) * 2 + weaponInfo[state.weapon].bonus;
+    if (online()) {
+      EmberWorld.attack(e.id, damage);
+      return;
+    }
+    e.hp = Math.max(0, e.hp - damage);
+    const killed = e.hp <= 0;
+    if (killed) e.deadUntil = t + (ENEMY_TYPES[e.type] || ENEMY_TYPES.slime).respawn;
+    e.hitAt = t;
+    combatResult(e, damage, killed);
+  }
+  const nearestEnemy = (range) => {
+    const t = gameNow();
+    let best = null,
+      bd = Infinity;
+    for (const e of enemies) {
+      if (e.deadUntil > t) continue;
+      const d = distance(state, e);
+      if (d <= range && d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  };
+  function showCast(m, self) {
+    const spell = SPELLS[m.spell];
+    if (!spell) return;
+    effects.push({
+      kind: 'cast',
+      spell: m.spell,
+      color: spell.color,
+      x: m.x,
+      y: m.y,
+      tx: m.tx ?? m.x,
+      ty: m.ty ?? m.y,
+      at: Date.now(),
+      life: 560,
+      label: '',
+    });
+    if (self) activeAction = { kind: 'magic', spell: m.spell, at: Date.now() };
+  }
+  function castSpell(id, chosen = null) {
+    const spell = SPELLS[id],
+      now = Date.now(),
+      t = gameNow();
+    if (!spell || now - lastCastAt < 250) return;
+    if (spell.heal && chosen) {
+      target = null;
+      path = [];
+      toast(`${spell.name} can only heal you.`);
+      return;
+    }
+    if (state.mp < spell.mana) {
+      toast(`Need ${spell.mana} mana for ${spell.name}.`);
+      return;
+    }
+    let e = spell.heal ? null : chosen && chosen.deadUntil <= t ? chosen : nearestEnemy(spell.range);
+    if (!spell.heal && (!e || distance(state, e) > spell.range)) {
+      toast(`${spell.name} reaches ${spell.range} tiles — move closer or aim at a creature.`);
+      return;
+    }
+    lastCastAt = now;
+    activeAction = { kind: 'magic', spell: id, at: now };
+    const lvl = level(state.xp.magic);
+    if (serverOwnsProgress()) {
+      EmberWorld.cast(id, e ? e.id : null, lvl);
+      return;
+    }
+    state.mp = Math.max(0, state.mp - spell.mana);
+    if (online()) {
+      EmberWorld.cast(id, e ? e.id : null, lvl);
+      updateUI();
+      return;
+    }
+    showCast({ spell: id, x: state.x, y: state.y, tx: e ? e.x : state.x, ty: e ? e.y : state.y }, true);
+    if (spell.heal) {
+      state.hp = Math.min(maxHealthFor(state.xp.health), state.hp + spell.heal);
+      exp('magic', 8);
+      state.progress.magic = (state.progress.magic || 0) + 1;
+      toast(`${spell.name} restored ${spell.heal} health.`);
+      updateUI();
+    } else {
+      const dmg = spell.damage + (lvl - 1) * 2;
+      e.hp = Math.max(0, e.hp - dmg);
+      const killed = e.hp <= 0;
+      if (killed) e.deadUntil = t + (ENEMY_TYPES[e.type] || ENEMY_TYPES.slime).respawn;
+      e.hitAt = t;
+      combatResult(e, dmg, killed, id);
+    }
+  }
+  function spellReach(t) {
+    return t && isEnemy(t) && state.armed ? SPELLS[state.spell].range || 5 : 1;
+  }
+  function clickWorld(ev) {
+    if (authLocked) return;
+    hover = null;
+    hoverDog = null;
+    hoverPeer = null;
+    const pos = canvasPos(ev),
+      scale = dpr * mapZoom(),
+      tile = at(pos.x / scale, pos.y / scale, camera());
+    if (tile.x < 0 || tile.y < 0 || tile.x >= W || tile.y >= H) return;
+    const peer = peerAtTile(tile.x, tile.y);
+    if (peer) {
+      if (followingPlayerId === peer.id) stopFollowing(true);
+      else {
+        followingPlayerId = peer.id;
+        followingPlayerName = peer.name;
+        target = null;
+        path = [];
+        toast(`Following ${peer.name}. Tap them or another map tile to stop.`);
+      }
+      return;
+    }
+    if (followingPlayerId) stopFollowing(true);
+    const dog = dogs.find((d) => d.x === tile.x && d.y === tile.y);
+    if (dog) {
+      target = dog;
+      path = route(state, dog, 1);
+      if (!path.length) {
+        if (distance(state, dog) <= 1) doTarget(Date.now());
+        else toast('That way is blocked.');
+      }
+      return;
+    }
+    const clickedEntrance = entranceAt(tile.x, tile.y),
+      bld = buildingAtTile(tile.x, tile.y) || clickedEntrance;
+    if (bld) {
+      target = null;
+      if (clickedEntrance === bld && state.x === tile.x && state.y === tile.y) {
+        enterBuilding(bld);
+        return;
+      }
+      const dest =
+        clickedEntrance && clickedEntrance === bld
+          ? tile
+          : buildingFronts(bld).sort((a, b) => distance(state, a) - distance(state, b))[0];
+      path = route(state, dest);
+      if (!path.length) {
+        if (state.x === dest.x && state.y === dest.y) enterBuilding(bld);
+        else toast('That way is blocked.');
+      }
+      return;
+    }
+    const obj = objects.find((o) => o.x === tile.x && o.y === tile.y),
+      enemy = enemies.find((e) => e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow());
+    target = obj || enemy || null;
+    if (target && isEnemy(target) && state.armed && SPELLS[state.spell].heal) {
+      target = null;
+      path = [];
+      toast('Mend can only heal you.');
+      return;
+    }
+    const reach = spellReach(target);
+    path = route(state, tile, target ? reach : 0);
+    if (target && !path.length && distance(state, target) <= reach) doTarget(Date.now());
+    else if (!path.length) toast('That way is blocked.');
+  }
+  function doTarget(now) {
+    if (!target) return;
+    if (dogs.includes(target)) barkDog(target);
+    else if (isObject(target)) interact(target, now);
+    else if (state.armed) castSpell(state.spell, target);
+    else attack(target, now);
+  }
+  canvas.addEventListener('click', clickWorld);
+  canvas.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType && ev.pointerType !== 'mouse') {
+      hover = null;
+      hoverDog = null;
+      hoverPeer = null;
+      return;
+    }
+    const pos = canvasPos(ev),
+      scale = dpr * mapZoom(),
+      tile = at(pos.x / scale, pos.y / scale, camera());
+    hoverPeer = peerAtTile(tile.x, tile.y) || null;
+    if (hoverPeer) {
+      hover = null;
+      hoverDog = null;
+      return;
+    }
+    hoverDog = dogs.find((d) => d.x === tile.x && d.y === tile.y) || null;
+    hover = hoverDog
+      ? null
+      : objects.find((o) => o.x === tile.x && o.y === tile.y) ||
+        enemies.find((e) => e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow()) ||
+        null;
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hover = null;
+    hoverDog = null;
+    hoverPeer = null;
+  });
+  window.addEventListener('keydown', (e) => {
+    if (authLocked || e.target?.tagName === 'INPUT' || $('#name-dialog').open || $('#auth-dialog').open) return;
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
+      e.preventDefault();
+      keys.add(k);
+      path = [];
+      target = null;
+    } else if (['1', '2', '3'].includes(k)) {
+      const id = SPELL_KEYS[Number(k) - 1];
+      castSpell(id, SPELLS[id].heal ? null : nearestEnemy(SPELLS[id].range || 6));
+    } else if (k === 'q') {
+      if (SPELLS[state.spell].heal) {
+        state.armed = false;
+        syncLoadout();
+        toast(`${SPELLS[state.spell].name} can only be cast.`);
+        renderPanel();
+        save();
+      } else {
+        state.armed = !state.armed;
+        syncLoadout();
+        toast(state.armed ? `${SPELLS[state.spell].name} armed.` : 'Sword & tool mode.');
+        renderPanel();
+        save();
+      }
+    } else if (k === 'h') {
+      if (serverOwnsProgress()) {
+        EmberWorld.use('potion');
+      } else if (state.inv.potion && state.hp < maxHealthFor(state.xp.health)) {
+        state.inv.potion--;
+        state.hp = Math.min(maxHealthFor(state.xp.health), state.hp + 40);
+        worldAction('heal', '+40 HP');
+        toast('Health restored.');
+        updateUI();
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  document.querySelectorAll('[data-move]').forEach((b) => {
+    const k = { up: 'w', left: 'a', down: 's', right: 'd' }[b.dataset.move];
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      keys.add(k);
+      path = [];
+      target = null;
+      hover = null;
+      hoverDog = null;
+      b.setPointerCapture(e.pointerId);
+    });
+    b.addEventListener('pointerup', () => keys.delete(k));
+    b.addEventListener('pointercancel', () => keys.delete(k));
+  });
+  document.querySelectorAll('[data-tab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      tab = b.dataset.tab;
+      document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
+      renderPanel();
+    }),
+  );
+  $('#panel-content').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (authLocked || !b) return;
+    if (b.dataset.eat) {
+      useProvision(b.dataset.eat);
+      return;
+    }
+    if (b.dataset.claim) {
+      if (serverOwnsProgress()) {
+        EmberWorld.claim(b.dataset.claim);
+        return;
+      }
+      const q = quests.find((q) => q.id === b.dataset.claim);
+      if (q && !state.claimed.includes(q.id) && (state.progress[q.id] || 0) >= q.need) {
+        state.claimed.push(q.id);
+        state.coins += q.reward;
+        worldAction('reward', `+${q.reward} coins`);
+        toast(`Quest complete! +${q.reward} coins`);
+        updateUI();
+      }
+    } else if (b.dataset.arm) {
+      const id = b.dataset.arm;
+      if (!SPELLS[id] || SPELLS[id].heal) {
+        if (SPELLS[id]) toast(`${SPELLS[id].name} can only be cast.`);
+        return;
+      }
+      state.spell = id;
+      state.armed = true;
+      syncLoadout();
+      toast(`${SPELLS[id].name} armed — click a monster to cast.`);
+      renderPanel();
+      save();
+    } else if (b.dataset.cast) {
+      const id = b.dataset.cast;
+      castSpell(id, SPELLS[id].heal ? null : nearestEnemy(SPELLS[id].range || 6));
+    } else if (b.dataset.melee) {
+      state.armed = false;
+      syncLoadout();
+      toast('Sword & tool mode.');
+      renderPanel();
+      save();
+    } else if (b.dataset.equip) {
+      const id = b.dataset.equip;
+      if (state.weapons.includes(id)) {
+        state.weapon = id;
+        EmberWorld.weapon(id);
+        toast(`Equipped ${weaponInfo[id].name}.`);
+        renderPanel();
+        save();
+      }
+    } else if (b.dataset.equiparmor) {
+      const id = b.dataset.equiparmor;
+      if (state.armors.includes(id) && ARMORS[id]) {
+        state.armor = id;
+        if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+        toast(`Equipped ${ARMORS[id].name}.`);
+        renderPanel();
+        save();
+      }
+    } else if (b.dataset.hairstyle) {
+      const id = b.dataset.hairstyle;
+      if (HAIR_STYLES[id]) {
+        state.hairStyle = id;
+        if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+        toast(`${HAIR_STYLES[id]} hair selected.`);
+        renderPanel();
+        save();
+      }
+    } else if (b.dataset.haircolor) {
+      const id = b.dataset.haircolor;
+      if (HAIR_COLORS[id]) {
+        state.hairColor = id;
+        if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+        toast(`${HAIR_COLORS[id].name} hair selected.`);
+        renderPanel();
+        save();
+      }
+    }
+    $('#coins').textContent = state.coins;
+    const maxHp = maxHealthFor(state.xp.health);
+    $('#health-text').textContent = `${state.hp} / ${maxHp}`;
+    $('#health-bar').style.width = (state.hp / maxHp) * 100 + '%';
+  });
+  $('#reset-button').addEventListener('click', () => {
+    if (confirm('Start a new adventure? This erases your saved progress.')) {
+      if (serverOwnsProgress()) {
+        EmberWorld.resetProgress();
+        return;
+      }
+      state = initial();
+      visual.x = state.x;
+      visual.y = state.y;
+      effects.length = 0;
+      localStorage.removeItem(localSaveKey());
+      updateUI();
+      toast('A new adventure begins.');
+    }
+  });
+  // ── Canvas rendering and effects ────────────────────────────────────────────
+  const help = $('#help'),
+    nameDialog = $('#name-dialog');
+  $('#help-button').onclick = () => help.showModal();
+  $('#close-help').onclick = () => help.close();
+  $('#start-button').onclick = () => help.close();
+  nameDialog.addEventListener('cancel', (e) => e.preventDefault());
+  $('#name-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const clean = $('#name-entry')
+      .value.replace(/[^a-zA-Z0-9 _-]/g, '')
+      .trim()
+      .slice(0, 18);
+    if (!clean) {
+      $('#name-error').textContent = 'Please type a name using letters, numbers, spaces, _ or -.';
+      return;
+    }
+    $('#name-entry').value = clean;
+    EmberWorld.name = clean;
+    save();
+    localStorage.setItem('embervale.welcomed', '1');
+    nameDialog.close();
+    help.showModal();
+  });
+  // Edge arrows show area exits. A name means the exit leads there; null means no road.
+  const AREA_EXITS = { north: null, east: null, south: null, west: null };
+  function drawAreaArrows(cam) {
+    const arrows = [
+      { dir: 'west', axis: 'x', pos: -cam.x, arrow: '←' },
+      { dir: 'east', axis: 'x', pos: W * T - cam.x, arrow: '→' },
+      { dir: 'north', axis: 'y', pos: -cam.y, arrow: '↑' },
+      { dir: 'south', axis: 'y', pos: H * T - cam.y, arrow: '↓' },
+    ];
+    for (const a of arrows) {
+      const to = AREA_EXITS[a.dir];
+      let bx = cw / 2,
+        by = ch / 2;
+      if (a.axis === 'x') {
+        if (a.pos < -40 || a.pos > cw + 40) continue;
+        bx = Math.max(46, Math.min(cw - 46, a.dir === 'west' ? a.pos + 50 : a.pos - 50));
+      } else {
+        if (a.pos < -40 || a.pos > ch + 40) continue;
+        by = Math.max(26, Math.min(ch - 26, a.dir === 'north' ? a.pos + 50 : a.pos - 50));
+      }
+      const label = `${a.arrow} ${to || 'No path'}`;
+      ctx.save();
+      ctx.font = 'bold 10px DM Sans, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = Math.max(64, ctx.measureText(label).width + 20);
+      ctx.fillStyle = '#14221ee8';
+      ctx.fillRect(bx - w / 2, by - 11, w, 22);
+      ctx.strokeStyle = to ? '#d9b56c' : '#65766a';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - w / 2, by - 11, w, 22);
+      ctx.fillStyle = to ? '#f6dfa0' : '#9dad9c';
+      ctx.fillText(label, bx, by + 1);
+      ctx.restore();
+    }
+  }
+  function render(now) {
+    if (!cw || !ch) return;
+    const cam = camera(),
+      worldNow = gameNow();
+    EmberArt.ground(ctx, cam, cw, ch, reducedMotion.matches ? 0 : now);
+    // Stone doorsteps: step onto either square to enter a shop.
+    for (const b of BUILDINGS)
+      for (const t of buildingFronts(b)) {
+        const x = t.x * T - cam.x,
+          y = t.y * T - cam.y;
+        if (x < -T || x > cw || y < -T || y > ch) continue;
+        ctx.fillStyle = '#e2d2ae26';
+        ctx.fillRect(x + 4, y + 10, T - 8, T - 18);
+        ctx.strokeStyle = '#f0d48988';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 4.5, y + 10.5, T - 9, T - 19);
+        const pulse = 0.65 + Math.sin(now / 320 + t.x) * 0.25;
+        ctx.fillStyle = `rgba(244,213,138,${pulse})`;
+        ctx.beginPath();
+        ctx.moveTo(x + 24, y + 18);
+        ctx.lineTo(x + 32, y + 28);
+        ctx.lineTo(x + 27, y + 28);
+        ctx.lineTo(x + 27, y + 36);
+        ctx.lineTo(x + 21, y + 36);
+        ctx.lineTo(x + 21, y + 28);
+        ctx.lineTo(x + 16, y + 28);
+        ctx.closePath();
+        ctx.fill();
+      }
+    for (const b of BUILDINGS) {
+      const bx = b.x * T - cam.x,
+        by = b.y * T - cam.y;
+      if (bx < -140 || bx > cw + 70 || by < -130 || by > ch + 70) continue;
+      if (b.type === 'barber') EmberArt.barberShop(ctx, bx, by);
+      else if (b.type === 'armor') EmberArt.armorShop(ctx, bx, by);
+      else if (b.type === 'food') EmberArt.foodShop(ctx, bx, by);
+      else EmberArt.sellShop(ctx, bx, by);
+    }
+    // Bouncing gold marker above the barber shop so it is easy to spot.
+    const barberX = 13 * T - cam.x,
+      barberY = 10 * T - cam.y - 12 + (reducedMotion.matches ? 0 : Math.sin(now / 300) * 3);
+    if (barberX > -40 && barberX < cw + 40 && barberY > -30 && barberY < ch + 30) {
+      ctx.fillStyle = '#f4d58a';
+      ctx.beginPath();
+      ctx.moveTo(barberX, barberY + 10);
+      ctx.lineTo(barberX - 8, barberY - 3);
+      ctx.lineTo(barberX + 8, barberY - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#14221eaa';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    for (const o of objects) {
+      if (o.type === 'trader') continue;
+      const x = o.x * T - cam.x,
+        y = o.y * T - cam.y;
+      if (x < -T || x > cw || y < -T || y > ch) continue;
+      if (o.type === 'tree') {
+        if (o.cool > worldNow) {
+          EmberArt.stump(ctx, x, y);
+          const fall = (worldNow - (o.cool - EmberWorldState.REGROW.tree)) / 550;
+          if (fall >= 0 && fall < 1 && !reducedMotion.matches) {
+            ctx.save();
+            ctx.globalAlpha = 1 - fall * 0.6;
+            ctx.translate(x + 24, y + 42);
+            ctx.rotate(-fall * 1.45);
+            EmberArt.tree(ctx, -24, -42, o.x * 31 + o.y, now);
+            ctx.restore();
+          }
+        } else EmberArt.tree(ctx, x, y, o.x * 31 + o.y, now);
+      } else if (o.type === 'rock') {
+        if (o.cool > worldNow) EmberArt.depletedRock(ctx, x, y, now);
+        else EmberArt.rock(ctx, x, y);
+      } else if (MINE_ORES.includes(o.type)) {
+        if (o.cool > worldNow) EmberArt.depletedOre(ctx, x, y, o.type, now);
+        else EmberArt.oreRock(ctx, x, y, o.type);
+      } else if (o.type === 'fish') EmberArt.fish(ctx, x, y, now);
+    }
+    for (const d of dogs) {
+      const x = d.x * T - cam.x,
+        y = d.y * T - cam.y;
+      if (x < -T || x > cw || y < -T || y > ch) continue;
+      EmberArt.dog(ctx, x, y, d.coat, now);
+      ctx.fillStyle = '#f2dfad';
+      ctx.font = 'bold 9px DM Sans, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(d.name, x + 24, y + 48);
+      ctx.textAlign = 'start';
+    }
+    for (const e of enemies) {
+      if (e.deadUntil > worldNow) continue;
+      const x = e.x * T - cam.x,
+        y = e.y * T - cam.y;
+      if (x > -T && x < cw && y > -T && y < ch) {
+        EmberArt.monster(ctx, x, y, e, now);
+        ctx.fillStyle = '#e9d9b0';
+        ctx.font = 'bold 9px DM Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText((ENEMY_TYPES[e.type] || ENEMY_TYPES.slime).name, x + 24, y + 50);
+        ctx.textAlign = 'start';
+      }
+    }
+    for (const peer of EmberWorld.list()) {
+      peer.visualX += (peer.x - peer.visualX) * 0.2;
+      peer.visualY += (peer.y - peer.visualY) * 0.2;
+      const px = peer.visualX * T - cam.x,
+        py = peer.visualY * T - cam.y;
+      if (px < -T || px > cw || py < -T || py > ch) continue;
+      ctx.fillStyle = '#b8e3df';
+      ctx.font = 'bold 11px DM Sans, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(peer.name, px + 24, py - 17);
+      ctx.textAlign = 'start';
+      const act = peerActions.get(peer.id),
+        action = act && now - act.at < 700 ? act : null;
+      if (act && now - act.at >= 700) peerActions.delete(peer.id);
+      EmberArt.person(ctx, px, py, false, now, {
+        remote: true,
+        moving: Math.abs(peer.visualX - peer.x) + Math.abs(peer.visualY - peer.y) > 0.03,
+        action,
+        weapon: peer.weapon,
+        hairStyle: peer.hairStyle,
+        hairColor: (HAIR_COLORS[peer.hairColor] || HAIR_COLORS.brown).hex,
+        beardStyle: peer.beardStyle,
+        armor: peer.armor,
+      });
+    }
+    if (state.x >= MINE_START_X) {
+      const px = visual.x * T - cam.x + 24,
+        py = visual.y * T - cam.y + 24;
+      const dark = ctx.createRadialGradient(px, py, 58, px, py, Math.max(cw, ch) * 0.74);
+      dark.addColorStop(0, 'rgba(4,7,10,0)');
+      dark.addColorStop(0.42, 'rgba(4,7,10,.38)');
+      dark.addColorStop(1, 'rgba(2,4,7,.9)');
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, cw, ch);
+      const halo = ctx.createRadialGradient(px, py, 4, px, py, 130);
+      halo.addColorStop(0, 'rgba(255,221,147,.2)');
+      halo.addColorStop(1, 'rgba(255,221,147,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+    EmberArt.person(ctx, visual.x * T - cam.x, visual.y * T - cam.y, false, now, {
+      moving: Math.abs(visual.x - state.x) + Math.abs(visual.y - state.y) > 0.03,
+      action: activeAction,
+      weapon: state.weapon,
+      hairStyle: state.hairStyle,
+      hairColor: HAIR_COLORS[state.hairColor].hex,
+      beardStyle: state.beardStyle,
+      armor: state.armor,
+    });
+    drawAreaArrows(cam);
+    // Health bar above the player model after damage; it fades away after 6 seconds without damage.
+    if (state.hp < maxHealthFor(state.xp.health) && state.hp > 0 && Date.now() - lastHurtAt < 6000) {
+      const px = visual.x * T - cam.x + 24,
+        py = visual.y * T - cam.y;
+      const pct = Math.max(0, Math.min(1, state.hp / maxHealthFor(state.xp.health))),
+        bw = 54,
+        bx = px - bw / 2,
+        by = py - 34;
+      ctx.save();
+      ctx.fillStyle = '#14221ee8';
+      ctx.fillRect(bx - 5, by - 4, bw + 10, 22);
+      ctx.strokeStyle = Date.now() - lastHurtAt < 400 ? '#ff8178' : '#d98f85cc';
+      ctx.lineWidth = Date.now() - lastHurtAt < 400 ? 2 : 1;
+      ctx.strokeRect(bx - 4.5, by - 3.5, bw + 9, 21);
+      ctx.fillStyle = '#f5a39b';
+      ctx.font = 'bold 10px DM Sans, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`♥ ${Math.ceil(state.hp)} / ${maxHealthFor(state.xp.health)}`, px, by + 4);
+      ctx.fillStyle = '#3b2424';
+      ctx.fillRect(bx, by + 10, bw, 4);
+      ctx.fillStyle = state.hp <= 30 ? '#e25858' : '#e88a6d';
+      ctx.fillRect(bx, by + 10, bw * pct, 4);
+      ctx.restore();
+    }
+    drawEffects(now, cam);
+    // Hover hints are mouse-only and yield to active speech bubbles.
+    if (hoverDog && !isTouch() && !speechBubbles.has('dog:' + hoverDog.id)) {
+      const x = hoverDog.x * T - cam.x,
+        y = hoverDog.y * T - cam.y,
+        label = `Pet ${hoverDog.name}`;
+      ctx.strokeStyle = '#f1d88d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      ctx.font = 'bold 12px DM Sans, sans-serif';
+      const width = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#14221eec';
+      ctx.fillRect(x + 24 - width / 2, y - 23, width, 20);
+      ctx.fillStyle = '#f6e6b7';
+      ctx.fillText(label, x + 32 - width / 2, y - 9);
+    }
+    if (hoverPeer && !isTouch()) {
+      const x = hoverPeer.visualX * T - cam.x,
+        y = hoverPeer.visualY * T - cam.y;
+      const label =
+        followingPlayerId === hoverPeer.id ? `Stop following ${hoverPeer.name}` : `Follow ${hoverPeer.name}`;
+      ctx.strokeStyle = '#b8e3df';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      ctx.font = 'bold 12px DM Sans, sans-serif';
+      const width = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#14221eec';
+      ctx.fillRect(x + 24 - width / 2, y - 23, width, 20);
+      ctx.fillStyle = '#f6e6b7';
+      ctx.fillText(label, x + 32 - width / 2, y - 9);
+    }
+    if (hover && !isTouch()) {
+      const x = hover.x * T - cam.x,
+        y = hover.y * T - cam.y;
+      ctx.strokeStyle = '#f1d88d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      const label = isObject(hover)
+        ? hover.cool > worldNow
+          ? `${hover.type === 'tree' ? 'Tree' : hover.type === 'fish' ? 'Fishing spot' : MINE_ORES.includes(hover.type) ? hover.type[0].toUpperCase() + hover.type.slice(1) : 'Ore'} ${hover.type === 'fish' ? 'is available again' : 'regrows'} in ${Math.ceil((hover.cool - worldNow) / 1000)}s`
+          : {
+              tree: 'Chop oak',
+              rock: 'Mine iron',
+              coal: 'Mine coal',
+              silver: 'Mine silver',
+              gold: 'Mine gold',
+              gem: 'Mine gem',
+              fish: 'Fish',
+              trader: 'Trade',
+              barber: 'Visit barber',
+            }[hover.type]
+        : state.armed
+          ? `Cast ${SPELLS[state.spell].name}`
+          : `Fight ${(ENEMY_TYPES[hover.type] || ENEMY_TYPES.slime).name}`;
+      ctx.font = 'bold 12px DM Sans, sans-serif';
+      const width = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#14221eec';
+      ctx.fillRect(x + 24 - width / 2, y - 23, width, 20);
+      ctx.fillStyle = '#f6e6b7';
+      ctx.fillText(label, x + 32 - width / 2, y - 9);
+    }
+    if (target) {
+      const pulse = reducedMotion.matches ? 0 : Math.sin(now / 170) * 2;
+      ctx.strokeStyle = '#efcf79';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(target.x * T - cam.x + 24, target.y * T - cam.y + 24, 21 + pulse, 0, 7);
+      ctx.stroke();
+    }
+    drawSpeech(now, cam);
+  }
+  function drawEffects(now, cam) {
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const e = effects[i],
+        p = (now - e.at) / e.life;
+      if (p >= 1) {
+        effects.splice(i, 1);
+        continue;
+      }
+      const x = e.x * T + 24 - cam.x,
+        y = e.y * T + 22 - cam.y;
+      ctx.save();
+      ctx.globalAlpha = 1 - p;
+      if (e.kind === 'combat') {
+        ctx.strokeStyle = '#fff3c2';
+        ctx.lineWidth = 4 * (1 - p) + 1;
+        ctx.beginPath();
+        ctx.arc(x, y, 6 + p * 25, -1.2, 0.7);
+        ctx.stroke();
+      } else if (e.kind === 'cast') {
+        const fx = x,
+          fy = y - 2,
+          tx = e.tx * T + 24 - cam.x,
+          ty = e.ty * T + 22 - cam.y;
+        if (e.spell === 'mend') {
+          ctx.strokeStyle = e.color;
+          ctx.lineWidth = 2.5 * (1 - p) + 0.5;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 8 + p * 22, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let j = 0; j < 6; j++) {
+            const a = (j * Math.PI) / 3;
+            ctx.fillStyle = e.color;
+            ctx.beginPath();
+            ctx.arc(
+              fx + Math.cos(a) * (10 + p * 16),
+              fy + Math.sin(a) * (10 + p * 16) - p * 8,
+              2 * (1 - p) + 0.5,
+              0,
+              7,
+            );
+            ctx.fill();
+          }
+        } else {
+          const t = Math.min(1, p * 1.15),
+            tail = Math.max(0, (p - 0.2) * 1.15);
+          const px = fx + (tx - fx) * t,
+            py = fy + (ty - fy) * t - Math.sin(p * Math.PI) * 14;
+          ctx.strokeStyle = e.color;
+          ctx.globalAlpha = (1 - p) * 0.6;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(fx + (tx - fx) * tail, fy + (ty - fy) * tail - Math.sin(p * Math.PI) * 14);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+          ctx.globalAlpha = 1 - p;
+          ctx.fillStyle = e.color;
+          ctx.beginPath();
+          ctx.arc(px, py, 6 * (1 - p) + 2, 0, 7);
+          ctx.fill();
+          ctx.fillStyle = '#fff6d9';
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5 * (1 - p) + 0.8, 0, 7);
+          ctx.fill();
+          if (p > 0.72) {
+            ctx.strokeStyle = e.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(tx, ty, (p - 0.72) * 80, 0, 7);
+            ctx.stroke();
+          }
+        }
+      } else if (e.kind === 'fish') {
+        ctx.strokeStyle = '#c4f3e6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 9, 4 + p * 25, 2 + p * 9, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (e.kind === 'bark') {
+        ctx.strokeStyle = '#ffe1a2';
+        ctx.lineWidth = 2.5 * (1 - p) + 0.5;
+        for (let j = -1; j <= 1; j++) {
+          const a = -Math.PI / 2 + j * 0.55;
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(a) * (10 + p * 9), y - 6 + Math.sin(a) * (10 + p * 9));
+          ctx.lineTo(x + Math.cos(a) * (16 + p * 11), y - 6 + Math.sin(a) * (16 + p * 11));
+          ctx.stroke();
+        }
+      } else if (e.kind === 'health') {
+        ctx.fillStyle = '#f0847f';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('♥', x, y - 8 - p * 12);
+        ctx.textAlign = 'start';
+      } else {
+        const colors =
+          e.kind === 'tree'
+            ? ['#b8d27e', '#ddc38a', '#78a663']
+            : e.kind === 'coal'
+              ? ['#647176', '#aab8ba', '#3d484c']
+              : e.kind === 'silver'
+                ? ['#e9f2f3', '#a9bdc4', '#7c929c']
+                : e.kind === 'gold'
+                  ? ['#ffd65a', '#fff2b5', '#e5ad3c']
+                  : e.kind === 'gem'
+                    ? ['#7be9e0', '#e39bf0', '#9ee8ff']
+                    : e.kind === 'heal'
+                      ? ['#9ce7c0', '#d8f7db', '#6fc29e']
+                      : e.kind === 'reward'
+                        ? ['#f6df8b', '#fff1b9', '#d5a95d']
+                        : ['#e0c584', '#b6cfca', '#8bada9'];
+        for (let j = 0; j < 8; j++) {
+          const angle = (j * Math.PI) / 4,
+            dist = 5 + p * (18 + (j % 3) * 4);
+          ctx.fillStyle = colors[j % colors.length];
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist - p * 12, 2.5 * (1 - p) + 0.5, 0, 7);
+          ctx.fill();
+        }
+      }
+      if (e.label) {
+        ctx.fillStyle =
+          e.kind === 'combat' || e.kind === 'cast' ? '#ffe1a2' : e.kind === 'health' ? '#ff9b94' : '#fff3c6';
+        ctx.font = 'bold 12px DM Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.label, x, y - 27 - p * 19);
+        ctx.textAlign = 'start';
+      }
+      ctx.restore();
+    }
+  }
+  function drawSpeech(now, cam) {
+    for (const [id, b] of speechBubbles) {
+      if (now - b.at > 5500) {
+        speechBubbles.delete(id);
+        continue;
+      }
+      const isDog = id.startsWith('dog:');
+      let gx, gy;
+      if (isDog) {
+        const d = findDog(id.slice(4));
+        if (!d) {
+          speechBubbles.delete(id);
+          continue;
+        }
+        gx = d.x;
+        gy = d.y;
+      } else {
+        const peer = id === 'self' ? null : EmberWorld.list().find((p) => p.id === id);
+        if (id !== 'self' && !peer) {
+          speechBubbles.delete(id);
+          continue;
+        }
+        gx = peer ? peer.visualX : visual.x;
+        gy = peer ? peer.visualY : visual.y;
+      }
+      const px = gx * T - cam.x + 24,
+        py = gy * T - (isDog ? 36 : 34);
+      if (px < -180 || px > cw + 180 || py < -50 || py > ch + 50) continue;
+      ctx.font = '12px DM Sans, sans-serif';
+      const maxTextWidth = 260,
+        lines = [];
+      let line = '';
+      for (const word of b.text.split(/\s+/)) {
+        let part = '';
+        for (const char of word) {
+          if (ctx.measureText(part + char).width > maxTextWidth && part) {
+            if (line) {
+              lines.push(line);
+              line = '';
+            }
+            lines.push(part);
+            part = '';
+          }
+          part += char;
+        }
+        if (!part) continue;
+        const next = line ? `${line} ${part}` : part;
+        if (ctx.measureText(next).width > maxTextWidth) {
+          if (line) lines.push(line);
+          line = part;
+        } else line = next;
+      }
+      if (line) lines.push(line);
+      if (!lines.length) lines.push('');
+      const lineHeight = 14,
+        maxLineWidth = Math.max(...lines.map((text) => ctx.measureText(text).width));
+      const width = Math.max(80, maxLineWidth + 18),
+        height = 24 + lineHeight * lines.length;
+      ctx.fillStyle = '#14221ef0';
+      ctx.fillRect(px - width / 2, py - height, width, height);
+      ctx.strokeStyle = '#d5ba7399';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px - width / 2 + 0.5, py - height + 0.5, width - 1, height - 1);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e7c987';
+      ctx.font = 'bold 10px DM Sans, sans-serif';
+      ctx.fillText(b.name, px, py - height + 13);
+      ctx.fillStyle = '#f3efdd';
+      ctx.font = '12px DM Sans, sans-serif';
+      lines.forEach((text, i) => ctx.fillText(text, px, py - height + 29 + i * lineHeight));
+      ctx.textAlign = 'start';
+    }
+  }
+  function addChat(name, text, by) {
+    const log = $('#chat-log'),
+      line = document.createElement('div');
+    line.className = 'chat-line';
+    const b = document.createElement('b'),
+      s = document.createElement('span');
+    b.textContent = name;
+    s.textContent = text;
+    line.append(b, s);
+    log.append(line);
+    while (log.childElementCount > 30) log.firstElementChild.remove();
+    log.scrollTop = log.scrollHeight;
+    speechBubbles.set(by, { name, text, at: Date.now() });
+  }
+  $('#chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#chat-input'),
+      text = input.value.trim().slice(0, 120);
+    if (!text) return;
+    input.value = '';
+    if (online()) EmberWorld.chat(text);
+    else addChat('You', text, 'self');
+  });
+  function frame() {
+    if (authLocked) {
+      render(Date.now());
+      requestAnimationFrame(frame);
+      return;
+    }
+    if (document.querySelector('#barber-dialog[open],#shop-dialog[open]')) {
+      render(Date.now());
+      requestAnimationFrame(frame);
+      return;
+    }
+    const now = Date.now();
+    const dt = Math.min(60, now - previousFrame);
+    previousFrame = now;
+    const easing = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 55);
+    visual.x += (state.x - visual.x) * easing;
+    visual.y += (state.y - visual.y) * easing;
+    refreshFollowPath();
+    if (now - last > 90) {
+      const k = (...v) => v.some((x) => keys.has(x));
+      let dx = (k('d', 'arrowright') ? 1 : 0) - (k('a', 'arrowleft') ? 1 : 0),
+        dy = (k('s', 'arrowdown') ? 1 : 0) - (k('w', 'arrowup') ? 1 : 0);
+      if (dx || dy) {
+        if (followingPlayerId) stopFollowing(true);
+        if (!blocked(state.x + dx, state.y + dy)) {
+          state.x += dx;
+          state.y += dy;
+          save();
+        } else if (dx && dy && !blocked(state.x + dx, state.y)) {
+          state.x += dx;
+        } else if (dx && dy && !blocked(state.x, state.y + dy)) {
+          state.y += dy;
+        }
+        last = now;
+      } else if (path.length) {
+        const next = path.shift();
+        state.x = next.x;
+        state.y = next.y;
+        last = now;
+        save();
+        if (!path.length && target) {
+          if (!dogs.includes(target) || distance(visual, target) <= 1.05) doTarget(now);
+        }
+      } else if (target && isEnemy(target) && distance(state, target) <= spellReach(target)) {
+        doTarget(now);
+      } else if (target && dogs.includes(target) && distance(visual, target) <= 1.05) doTarget(now);
+    }
+    checkBuildingEntry();
+    if ((state.x !== lastSentX || state.y !== lastSentY) && now - lastSentAt > 90) {
+      lastSentAt = now;
+      lastSentX = state.x;
+      lastSentY = state.y;
+      EmberWorld.move(state.x, state.y);
+    }
+    if (now - lastMana > 1100) {
+      lastMana = now;
+      if (!serverOwnsProgress() && state.mp < maxManaFor(state.xp.magic)) {
+        state.mp = Math.min(maxManaFor(state.xp.magic), state.mp + 1);
+        updateManaUI();
+        if (tab === 'magic') renderPanel();
+      }
+    }
+    if (now - lastSave > 4000) {
+      lastSave = now;
+      save();
+    }
+    render(now);
+    requestAnimationFrame(frame);
+  }
+  // ── Shared-world event handlers ─────────────────────────────────────────────
+  const worldDialog = $('#world-dialog');
+  $('#world-button').addEventListener('click', () => {
+    $('#player-name').value = EmberWorld.name;
+    $('#world-url').value =
+      localStorage.getItem('embervale.worldUrl') || (!location.hostname.endsWith('github.io') ? location.origin : '');
+    $('#world-message').textContent = EmberWorld.status;
+    worldDialog.showModal();
+  });
+  $('#close-world').addEventListener('click', () => worldDialog.close());
+  $('#connect-world').addEventListener('click', () => {
+    EmberWorld.name = $('#player-name').value;
+    EmberWorld.connect($('#world-url').value.trim());
+    $('#world-message').textContent = EmberWorld.status;
+  });
+  $('#disconnect-world').addEventListener('click', () => {
+    EmberWorld.disconnect();
+    $('#world-message').textContent = 'Playing solo.';
+  });
+  function applyWorldSnapshot(m) {
+    const active = m.nodes || {};
+    for (const o of objects) {
+      if (o.type === 'trader' || o.type === 'barber') continue;
+      if (active[o.id]) {
+        o.cool = active[o.id];
+        state.nodes[o.id] = active[o.id];
+      } else {
+        o.cool = 0;
+        delete state.nodes[o.id];
+      }
+    }
+    for (const se of m.enemies || []) {
+      const e = findEnemy(se.id);
+      if (e) {
+        e.type = se.type || e.type;
+        e.hp = se.hp;
+        e.deadUntil = se.deadUntil || 0;
+        e.hitAt = 0;
+      }
+    }
+  }
+  function applyNodeUpdate(m) {
+    const o = findObject(m.id);
+    if (!o) return;
+    o.cool = m.cool;
+    state.nodes[m.id] = m.cool;
+    if (m.by === EmberWorld.selfId) {
+      if (serverOwnsProgress() && m.reward) {
+        burst(o.type, o.x, o.y, m.reward.label || '');
+        toast(m.reward.text || 'Gathered a resource.');
+        target = null;
+        return;
+      }
+      gatherReward(o, m.cool);
+    } else {
+      burst(o.type, o.x, o.y, '', false);
+      peerActions.set(m.by, { kind: o.type, at: Date.now() });
+    }
+  }
+  function applyEnemyUpdate(m) {
+    const e = findEnemy(m.id);
+    if (!e) return;
+    e.hp = m.hp;
+    e.deadUntil = m.deadUntil || 0;
+    const self = m.by === EmberWorld.selfId,
+      cfg = ENEMY_TYPES[e.type] || ENEMY_TYPES.slime;
+    if (m.spell) {
+      if (self) {
+        if (serverOwnsProgress()) {
+          burst('magic', e.x, e.y, '−' + m.damage, false);
+          if (m.killed) {
+            toast(`${cfg.name} defeated! +${m.outcome?.coins ?? cfg.coins} coins`);
+            target = null;
+          }
+        } else combatResult(e, m.damage, Boolean(m.killed), m.spell);
+      } else burst('magic', e.x, e.y, '−' + m.damage, false);
+      return;
+    }
+    if (m.by) {
+      e.hitAt = m.t;
+      if (self) {
+        if (serverOwnsProgress()) {
+          burst('combat', e.x, e.y, '−' + m.damage);
+          if (m.killed) {
+            toast(`${cfg.name} defeated! +${m.outcome?.coins ?? cfg.coins} coins`);
+            target = null;
+          } else {
+            showPlayerHealth();
+            toast(`You strike the ${cfg.name.toLowerCase()}! −${m.outcome?.hit ?? 0} health`);
+            if (m.outcome?.fainted) toast('You fainted and woke up in Oakmeadow.');
+          }
+        } else combatResult(e, m.damage, Boolean(m.killed));
+      } else {
+        burst('combat', e.x, e.y, '', false);
+        peerActions.set(m.by, { kind: 'combat', at: Date.now() });
+      }
+    }
+  }
+  function applyCast(m) {
+    const self = m.by === EmberWorld.selfId;
+    showCast(m, self);
+    if (!self) peerActions.set(m.by, { kind: 'magic', spell: m.spell, at: Date.now() });
+    if (self && m.spell === 'mend') {
+      const spell = SPELLS.mend;
+      if (serverOwnsProgress()) {
+        toast(`${spell.name} restored ${spell.heal} health.`);
+        return;
+      }
+      state.hp = Math.min(maxHealthFor(state.xp.health), state.hp + spell.heal);
+      exp('magic', 8);
+      state.progress.magic = (state.progress.magic || 0) + 1;
+      toast(`${spell.name} restored ${spell.heal} health.`);
+      updateUI();
+    }
+  }
+  function applyAction(m) {
+    const self = m.by === EmberWorld.selfId;
+    if (m.kind === 'heal') burst('heal', m.x, m.y, m.label || '+40 HP', self);
+    else if (m.kind === 'reward') burst('reward', m.x, m.y, m.label || '', self);
+    if (!self && EmberWorldState.ACTIONS.includes(m.kind)) peerActions.set(m.by, { kind: m.kind, at: Date.now() });
+  }
+  const barberDialog = $('#barber-dialog'),
+    shopDialog = $('#shop-dialog'),
+    shopBody = $('#shop-body');
+  let interiorType = null;
+  function chooseBarberHair(style, color, beard) {
+    if (style && HAIR_STYLES[style]) state.hairStyle = style;
+    if (color && HAIR_COLORS[color]) state.hairColor = color;
+    if (beard && BEARD_STYLES[beard]) state.beardStyle = beard;
+    if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+    renderBarberDialog();
+    if (tab === 'inventory') renderPanel();
+    save();
+  }
+  barberDialog.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.hairstyle) chooseBarberHair(b.dataset.hairstyle, null, null);
+    else if (b.dataset.haircolor) chooseBarberHair(null, b.dataset.haircolor, null);
+    else if (b.dataset.beard) chooseBarberHair(null, null, b.dataset.beard);
+  });
+  $('#close-barber').addEventListener('click', () => barberDialog.close());
+  $('#barber-done').addEventListener('click', () => barberDialog.close());
+  shopBody.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.buyarmor) buyShopArmor(b.dataset.buyarmor);
+    else if (b.dataset.buyweapon) buyShopWeapon(b.dataset.buyweapon);
+    else if (b.dataset.buyfood) buyFood(b.dataset.buyfood);
+    else if (b.dataset.sellitem) sellResource(b.dataset.sellitem);
+    else if (b.dataset.eat) useProvision(b.dataset.eat);
+    else return;
+    renderInterior();
+  });
+  $('#close-shop-dialog').addEventListener('click', () => shopDialog.close());
+  $('#shop-done').addEventListener('click', () => shopDialog.close());
+  EmberWorld.init({
+    position: () => ({ x: state.x, y: state.y }),
+    getWeapon: () => state.weapon,
+    getAppearance: () => ({
+      hairStyle: state.hairStyle,
+      hairColor: state.hairColor,
+      beardStyle: state.beardStyle,
+      armor: state.armor,
+    }),
+    onStatus: ({ status, count }) => {
+      $('#online-status').textContent = status === 'Online' ? `${count} ONLINE` : status.toUpperCase();
+      $('#world-button').classList.toggle('online', status === 'Online');
+      $('#world-message').textContent = status;
+    },
+    onWorld: applyWorldSnapshot,
+    onProgress: applyServerProgress,
+    onMana: applyServerMana,
+    onNode: applyNodeUpdate,
+    onEnemy: applyEnemyUpdate,
+    onCast: applyCast,
+    onAction: applyAction,
+    onChat: (m) => addChat(m.name, m.text, m.by === EmberWorld.selfId ? 'self' : m.by),
+    onBark: (m) => {
+      const d = findDog(m.dog);
+      if (d) showBark(d, m.text, m.by === EmberWorld.selfId);
+    },
+    onReject: (m) => {
+      toast(m.message || 'That action is not available.');
+      target = null;
+    },
+    onSessionEnd: (m) => sessionEnded(m.message),
+  });
+  updateUI();
+  requestAnimationFrame(frame);
+  // ── Account dialog and startup ──────────────────────────────────────────────
+  const authDialog = $('#auth-dialog');
+  let authMode = 'login';
+  function updateAuthModeUI() {
+    $('#auth-submit').textContent = authMode === 'login' ? 'Log in' : 'Create account';
+    $('#auth-toggle').textContent =
+      authMode === 'login' ? 'Need an account? Create one' : 'Already have an account? Log in';
+    $('#auth-password').autocomplete = authMode === 'login' ? 'current-password' : 'new-password';
+  }
+  function showAuthDialog(message = '') {
+    const loggedIn = Boolean(currentAccount);
+    $('#close-auth').hidden = !loggedIn;
+    $('#auth-signed-in').hidden = !loggedIn;
+    $('#auth-form').hidden = loggedIn;
+    $('#auth-title').textContent = loggedIn ? 'Your account' : 'Sign in to play';
+    $('#auth-subtitle').textContent = loggedIn
+      ? 'Your progress saves to this account.'
+      : 'Create an account or log in to start your adventure. Progress saves to your account.';
+    $('#auth-user').textContent = currentAccount?.username || '';
+    $('#auth-error').textContent = message;
+    $('#auth-username').value = '';
+    $('#auth-password').value = '';
+    updateAuthModeUI();
+    if (!authDialog.open) authDialog.showModal();
+  }
+  authDialog.addEventListener('cancel', (e) => {
+    if (!currentAccount) e.preventDefault();
+  });
+  $('#account-button').addEventListener('click', showAuthDialog);
+  $('#close-auth').addEventListener('click', () => authDialog.close());
+  $('#auth-toggle').addEventListener('click', () => {
+    authMode = authMode === 'login' ? 'register' : 'login';
+    $('#auth-error').textContent = '';
+    updateAuthModeUI();
+  });
+  $('#auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errorEl = $('#auth-error'),
+      btn = $('#auth-submit');
+    errorEl.textContent = '';
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/auth/' + authMode, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: $('#auth-username').value.trim(), password: $('#auth-password').value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(data.error || 'Could not sign in.');
+      authDialog.close();
+      await accountChanged(data.user);
+      toast(
+        authMode === 'register'
+          ? `Account created — welcome, ${data.user.username}!`
+          : `Welcome back, ${data.user.username}!`,
+      );
+    } catch (error) {
+      errorEl.textContent = error.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('#auth-logout').addEventListener('click', async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
+    currentAccount = null;
+    authLocked = true;
+    location.reload();
+  });
+  initAuth();
+  window.addEventListener('pagehide', () => {
+    if (cloudReady && cloudAvailable !== false) {
+      state.savedAt = Date.now();
+      save();
+      pushProgress(true);
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && cloudReady && cloudAvailable !== false) {
+      state.savedAt = Date.now();
+      save();
+      pushProgress(true);
+    }
+  });
+})();

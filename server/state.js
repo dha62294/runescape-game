@@ -1,0 +1,47 @@
+/*
+ * Shared in-memory state for the Embervale world server.
+ */
+'use strict';
+
+const { WebSocket } = require('ws');
+const { createWorld } = require('../js/shared/world-state/index.js');
+
+const players = new Map();
+const world = createWorld();
+
+function send(ws, value) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value));
+}
+
+function broadcast(value, except) {
+  for (const p of players.values()) if (p.ws !== except) send(p.ws, value);
+}
+
+function publicPlayer(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    x: p.x,
+    y: p.y,
+    weapon: p.weapon,
+    hairStyle: p.hairStyle,
+    hairColor: p.hairColor,
+    beardStyle: p.beardStyle,
+    armor: p.armor,
+  };
+}
+
+function inRange(p, target) {
+  return Math.abs(p.x - target.x) + Math.abs(p.y - target.y) <= 3;
+}
+
+function worldSnapshot() {
+  const now = Date.now();
+  return {
+    nodes: Object.fromEntries([...world.nodes.values()].filter((n) => n.cool > now).map((n) => [n.id, n.cool])),
+    enemies: world.enemies.map(({ id, type, hp, deadUntil }) => ({ id, type, hp, deadUntil })),
+    t: now,
+  };
+}
+
+module.exports = { players, world, send, broadcast, publicPlayer, inRange, worldSnapshot };

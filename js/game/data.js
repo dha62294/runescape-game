@@ -1,0 +1,145 @@
+/*
+ * Embervale game content tables and saved-state model.
+ * Browser global: EmberGameData.
+ * Depends on EmberWorldState for skill and appearance rules.
+ */
+window.EmberGameData = (() => {
+  'use strict';
+  const { SPELLS, maxHealthFor, maxManaFor, HAIR_STYLES, HAIR_COLORS, BEARD_STYLES, ARMORS } = EmberWorldState;
+
+  const MINE_ORES = ['coal', 'silver', 'gold', 'gem'];
+  // ── Game content tables ──────────────────────────────────────────────────────
+  const itemInfo = {
+    wood: ['🪵', 'Oak log'],
+    ore: ['🪨', 'Iron ore'],
+    coal: ['⚫', 'Coal'],
+    silver: ['⚪', 'Silver ore'],
+    gold: ['🟡', 'Gold ore'],
+    gem: ['💎', 'Gem'],
+    fish: ['🐟', 'Fresh fish'],
+    potion: ['🧪', 'Health potion'],
+    bread: ['🍞', 'Bread'],
+    cheese: ['🧀', 'Cheese'],
+    stew: ['🍲', 'Hearty stew'],
+  };
+  const foodInfo = { bread: { heal: 15, price: 8 }, cheese: { heal: 25, price: 14 }, stew: { heal: 45, price: 30 } };
+  const sellPrices = { wood: 7, ore: 12, coal: 18, silver: 28, gold: 45, gem: 70, fish: 9 };
+  const BUILDINGS = [
+    { type: 'sell', name: 'Sell shop', x: 3, y: 10 },
+    { type: 'armor', name: 'Armor shop', x: 7, y: 10 },
+    { type: 'barber', name: 'Barber shop', x: 12, y: 10 },
+    { type: 'food', name: 'Food shop', x: 16, y: 10 },
+  ];
+  const buildingAtTile = (x, y) => BUILDINGS.find((b) => x >= b.x && x <= b.x + 1 && y >= b.y && y <= b.y + 1);
+  const buildingFronts = (b) => [
+    { x: b.x, y: b.y + 2 },
+    { x: b.x + 1, y: b.y + 2 },
+  ];
+  const entranceAt = (x, y) => BUILDINGS.find((b) => buildingFronts(b).some((t) => t.x === x && t.y === y));
+  const skillNames = {
+    woodcutting: 'Woodcutting',
+    mining: 'Mining',
+    fishing: 'Fishing',
+    combat: 'Combat',
+    health: 'Health',
+    magic: 'Magic',
+  };
+  const skillIcons = { woodcutting: '🪓', mining: '⛏️', fishing: '🎣', combat: '⚔️', health: '❤️', magic: '✨' };
+  const weaponInfo = {
+    training: { name: 'Training sword', icon: '🗡️', bonus: 0, price: 0 },
+    bronze: { name: 'Bronze sword', icon: '⚔️', bonus: 5, price: 45 },
+    iron: { name: 'Iron sword', icon: '⚔️', bonus: 10, price: 95 },
+  };
+  const quests = [
+    { id: 'wood', icon: '🪵', title: 'The Lumberjack', desc: 'Gather 5 oak logs from the grove.', need: 5, reward: 30 },
+    {
+      id: 'ore',
+      icon: '⛏️',
+      title: 'Stone & Steel',
+      desc: 'Mine 4 iron ore from the eastern ridge.',
+      need: 4,
+      reward: 40,
+    },
+    { id: 'slime', icon: '⚔️', title: 'A Slime Situation', desc: 'Defeat 3 slimes in the wilds.', need: 3, reward: 55 },
+    {
+      id: 'goblin',
+      icon: '👹',
+      title: 'Goblin Trouble',
+      desc: 'Defeat 3 goblins in the wildlands.',
+      need: 3,
+      reward: 65,
+    },
+    { id: 'silver', icon: '⛏️', title: 'Deep Down', desc: 'Mine 3 silver ore in the Deep Mine.', need: 3, reward: 75 },
+    { id: 'magic', icon: '✨', title: 'Arcane Awakening', desc: 'Cast 6 spells with your magic.', need: 6, reward: 50 },
+  ];
+
+  // ── Game state model ────────────────────────────────────────────────────────
+  const initial = () => ({
+    x: 9,
+    y: 13,
+    hp: maxHealthFor(0),
+    mp: maxManaFor(0),
+    coins: 20,
+    inv: { wood: 0, ore: 0, coal: 0, silver: 0, gold: 0, gem: 0, fish: 0, potion: 2, bread: 1, cheese: 0, stew: 0 },
+    xp: { woodcutting: 0, mining: 0, fishing: 0, combat: 0, health: 0, magic: 0 },
+    progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0 },
+    claimed: [],
+    kills: 0,
+    nodes: {},
+    weapons: ['training'],
+    weapon: 'training',
+    armors: ['cloth'],
+    armor: 'cloth',
+    hairStyle: 'short',
+    hairColor: 'brown',
+    beardStyle: 'none',
+    spell: 'firebolt',
+    armed: false,
+    savedAt: 0,
+  });
+  function hydrateState(s) {
+    if (!s || !s.inv || !s.xp) return initial();
+    const next = {
+      ...initial(),
+      ...s,
+      inv: { ...initial().inv, ...s.inv },
+      xp: { ...initial().xp, ...s.xp },
+      progress: { ...initial().progress, ...s.progress },
+      weapons: Array.isArray(s.weapons) ? s.weapons : ['training'],
+      weapon: weaponInfo[s.weapon] ? s.weapon : 'training',
+      armors: Array.isArray(s.armors) ? [...new Set(['cloth', ...s.armors.filter((id) => ARMORS[id])])] : ['cloth'],
+      armor: ARMORS[s.armor] ? s.armor : 'cloth',
+      hairStyle: HAIR_STYLES[s.hairStyle] ? s.hairStyle : 'short',
+      hairColor: HAIR_COLORS[s.hairColor] ? s.hairColor : 'brown',
+      beardStyle: BEARD_STYLES[s.beardStyle] ? s.beardStyle : 'none',
+      spell: SPELLS[s.spell] ? s.spell : 'firebolt',
+      savedAt: Number(s.savedAt) || 0,
+    };
+    if (!next.armors.includes(next.armor)) next.armors.push(next.armor);
+    if (next.armed && SPELLS[next.spell]?.heal) next.armed = false;
+    const maxHp = maxHealthFor(next.xp.health),
+      maxMp = maxManaFor(next.xp.magic);
+    const hp = Number(s.hp),
+      mp = Number(s.mp);
+    next.hp = Number.isFinite(hp) ? Math.max(1, Math.min(maxHp, Math.round(hp))) : maxHp;
+    next.mp = Number.isFinite(mp) ? Math.max(0, Math.min(maxMp, Math.round(mp))) : maxMp;
+    return next;
+  }
+
+  return {
+    MINE_ORES,
+    itemInfo,
+    foodInfo,
+    sellPrices,
+    BUILDINGS,
+    buildingAtTile,
+    buildingFronts,
+    entranceAt,
+    skillNames,
+    skillIcons,
+    weaponInfo,
+    quests,
+    initial,
+    hydrateState,
+  };
+})();

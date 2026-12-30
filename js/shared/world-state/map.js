@@ -1,0 +1,206 @@
+/*
+ * Embervale map layout, resource and enemy spawns, and world creation.
+ * Browser: merges into window.EmberWorldState. Node: CommonJS module.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else Object.assign((root.EmberWorldState = root.EmberWorldState || {}), api);
+})(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+  const MAP_WIDTH = 54,
+    MAP_HEIGHT = 28,
+    MINE_START_X = 37;
+  const TREES = [
+    [7, 9],
+    [5, 8],
+    [12, 8],
+    [18, 8],
+    [16, 7],
+    [4, 15],
+    [15, 17],
+    [19, 10],
+    [22, 7],
+    [24, 16],
+    [3, 6],
+    [17, 22],
+    [11, 23],
+    [25, 21],
+    [30, 20],
+    [34, 17],
+    [33, 25],
+  ];
+  const ROCKS = [
+    [29, 6],
+    [31, 8],
+    [34, 10],
+    [28, 10],
+    [32, 5],
+    [35, 7],
+    [25, 5],
+    [29, 16],
+    [33, 18],
+  ];
+  const COAL = [
+    [42, 7],
+    [46, 8],
+    [49, 10],
+    [43, 12],
+    [50, 14],
+  ];
+  const SILVER = [
+    [44, 6],
+    [47, 10],
+    [41, 15],
+    [48, 18],
+    [45, 21],
+  ];
+  const GOLD = [
+    [46, 14],
+    [49, 20],
+    [43, 19],
+    [50, 8],
+  ];
+  const GEM = [
+    [45, 4],
+    [47, 24],
+    [51, 16],
+    [41, 22],
+  ];
+  const FISH = [
+    [4, 19],
+    [6, 19],
+    [8, 21],
+    [6, 23],
+  ];
+  const SLIMES = [
+    [19, 15],
+    [23, 11],
+    [25, 18],
+    [31, 14],
+    [17, 19],
+  ];
+  const BATS = [
+    [21, 6],
+    [26, 9],
+    [15, 5],
+    [30, 22],
+  ];
+  const GOBLINS = [
+    [27, 13],
+    [33, 13],
+    [20, 21],
+    [14, 24],
+  ];
+  const SKELETONS = [
+    [35, 12],
+    [36, 21],
+    [29, 24],
+  ];
+  const SPIDERS = [
+    [41, 8],
+    [47, 12],
+    [50, 18],
+    [44, 22],
+  ];
+  const BEETLES = [
+    [49, 6],
+    [42, 17],
+    [48, 21],
+    [46, 10],
+  ];
+  const GHOSTS = [
+    [45, 16],
+    [50, 11],
+    [43, 20],
+  ];
+  const REGROW = { tree: 20000, rock: 20000, fish: 3500, coal: 18000, silver: 22000, gold: 26000, gem: 32000 };
+  const SLIME_RESPAWN = 8500;
+  const SLIME_MAX_HP = 35;
+  const ENEMY_TYPES = {
+    slime: { name: 'Slime', hp: 35, respawn: 8500, coins: 6, hit: 7, xp: 12 },
+    bat: { name: 'Cave bat', hp: 24, respawn: 7000, coins: 5, hit: 5, xp: 10 },
+    goblin: { name: 'Goblin', hp: 50, respawn: 11000, coins: 10, hit: 9, xp: 18 },
+    skeleton: { name: 'Skeleton', hp: 65, respawn: 13000, coins: 14, hit: 11, xp: 22 },
+    spider: { name: 'Cave spider', hp: 40, respawn: 9000, coins: 8, hit: 8, xp: 15 },
+    beetle: { name: 'Rock beetle', hp: 55, respawn: 10000, coins: 11, hit: 10, xp: 20 },
+    ghost: { name: 'Mine ghost', hp: 75, respawn: 14000, coins: 18, hit: 13, xp: 26 },
+  };
+  const ENEMY_SPAWNS = [
+    ...SLIMES.map(([x, y]) => ({ type: 'slime', x, y })),
+    ...BATS.map(([x, y]) => ({ type: 'bat', x, y })),
+    ...GOBLINS.map(([x, y]) => ({ type: 'goblin', x, y })),
+    ...SKELETONS.map(([x, y]) => ({ type: 'skeleton', x, y })),
+    ...SPIDERS.map(([x, y]) => ({ type: 'spider', x, y })),
+    ...BEETLES.map(([x, y]) => ({ type: 'beetle', x, y })),
+    ...GHOSTS.map(([x, y]) => ({ type: 'ghost', x, y })),
+  ];
+
+  function mineWall(x, y) {
+    if (x < MINE_START_X) return false;
+    if (x >= 37 && x <= 39 && y >= 12 && y <= 14) return false;
+    if (x >= 40 && x <= 51 && y >= 5 && y <= 23) return false;
+    if (x >= 43 && x <= 48 && y >= 3 && y <= 4) return false;
+    if (x >= 43 && x <= 48 && y >= 24 && y <= 25) return false;
+    return true;
+  }
+
+  function createWorld() {
+    const nodes = new Map();
+    for (const [type, coords] of [
+      ['tree', TREES],
+      ['rock', ROCKS],
+      ['coal', COAL],
+      ['silver', SILVER],
+      ['gold', GOLD],
+      ['gem', GEM],
+      ['fish', FISH],
+    ]) {
+      for (const [x, y] of coords) {
+        const id = `${type}:${x}:${y}`;
+        nodes.set(id, { id, type, x, y, cool: 0 });
+      }
+    }
+    const enemies = ENEMY_SPAWNS.map((s, id) => {
+      const cfg = ENEMY_TYPES[s.type];
+      return {
+        id: `${s.type}:${id}`,
+        type: s.type,
+        x: s.x,
+        y: s.y,
+        home: [s.x, s.y],
+        hp: cfg.hp,
+        max: cfg.hp,
+        deadUntil: 0,
+        hitAt: 0,
+      };
+    });
+    return { nodes, enemies };
+  }
+
+  return {
+    MAP_WIDTH,
+    MAP_HEIGHT,
+    MINE_START_X,
+    mineWall,
+    TREES,
+    ROCKS,
+    COAL,
+    SILVER,
+    GOLD,
+    GEM,
+    FISH,
+    SLIMES,
+    BATS,
+    GOBLINS,
+    SKELETONS,
+    SPIDERS,
+    BEETLES,
+    GHOSTS,
+    REGROW,
+    SLIME_RESPAWN,
+    SLIME_MAX_HP,
+    ENEMY_TYPES,
+    ENEMY_SPAWNS,
+    createWorld,
+  };
+});

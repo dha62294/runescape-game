@@ -1,0 +1,103 @@
+/*
+ * Embervale skills, spells, appearance options, equipment, and dog rules.
+ * Browser: merges into window.EmberWorldState. Node: CommonJS module.
+ */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else Object.assign((root.EmberWorldState = root.EmberWorldState || {}), api);
+})(typeof globalThis !== 'undefined' ? globalThis : this, () => {
+  const SPELLS = {
+    firebolt: { name: 'Fire Bolt', icon: '🔥', mana: 10, damage: 17, range: 5, cooldown: 900, color: '#ff9c5a' },
+    frostbolt: { name: 'Frost Bolt', icon: '❄️', mana: 6, damage: 11, range: 6, cooldown: 650, color: '#9de6ff' },
+    mend: { name: 'Mend', icon: '✨', mana: 12, heal: 28, cooldown: 1300, color: '#9ce7c0' },
+  };
+  const SPELL_KEYS = ['firebolt', 'frostbolt', 'mend'];
+  const BASE_HEALTH = 90;
+  const HEALTH_PER_LEVEL = 10;
+  const BASE_MANA = 40;
+  const MANA_PER_LEVEL = 10;
+  const MAX_MANA = 50;
+
+  function levelFromXp(xp) {
+    return 1 + Math.floor(Math.sqrt(Math.max(0, Number(xp) || 0) / 45));
+  }
+  function maxHealthFor(healthXp) {
+    return BASE_HEALTH + HEALTH_PER_LEVEL * levelFromXp(healthXp);
+  }
+  function maxManaFor(magicXp) {
+    return BASE_MANA + MANA_PER_LEVEL * levelFromXp(magicXp);
+  }
+
+  const WEAPONS = ['training', 'bronze', 'iron'];
+  const HAIR_STYLES = {
+    short: 'Short',
+    long: 'Long',
+    ponytail: 'Ponytail',
+    bun: 'Bun',
+    spiky: 'Spiky',
+    bob: 'Bob',
+    braids: 'Braids',
+    mohawk: 'Mohawk',
+    afro: 'Afro',
+    twintails: 'Twin tails',
+  };
+  const HAIR_COLORS = {
+    black: { name: 'Black', hex: '#2b2420' },
+    brown: { name: 'Chestnut', hex: '#6a4229' },
+    auburn: { name: 'Auburn', hex: '#a34f2c' },
+    blonde: { name: 'Golden', hex: '#d9b45b' },
+    silver: { name: 'Silver', hex: '#c6cbd0' },
+    plum: { name: 'Plum', hex: '#7b447d' },
+    teal: { name: 'Teal', hex: '#2f8580' },
+  };
+  const BEARD_STYLES = {
+    none: 'Clean-shaven',
+    stubble: 'Stubble',
+    mustache: 'Mustache',
+    goatee: 'Goatee',
+    full: 'Full beard',
+    long: 'Long beard',
+    mutton: 'Mutton chops',
+    wizard: 'Wizard beard',
+  };
+  const ARMORS = {
+    cloth: { name: 'Traveler garb', icon: '🧥', reduce: 0, price: 0, desc: 'Simple cloth. No damage reduction.' },
+    leather: { name: 'Leather armor', icon: '🦺', reduce: 2, price: 45, desc: 'Reduces damage by 2.' },
+    iron: { name: 'Iron armor', icon: '🛡️', reduce: 4, price: 95, desc: 'Reduces damage by 4.' },
+    steel: { name: 'Steel armor', icon: '🛡️', reduce: 6, price: 160, desc: 'Reduces damage by 6.' },
+    antidragon: { name: 'Anti-dragon armor', icon: '🐉', reduce: 8, price: 260, desc: 'Reduces damage by 8.' },
+  };
+  const ACTIONS = ['tree', 'rock', 'fish', 'combat', 'magic', 'heal', 'reward'];
+  const DOGS = [
+    { id: 'louie', name: 'Louie', coat: 'white', x: 11, y: 12 },
+    { id: 'china', name: 'China', coat: 'lightBlack', x: 6, y: 12 },
+    { id: 'ripley', name: 'Ripley', coat: 'black', x: 12, y: 14 },
+  ];
+  const DOG_BARKS = {
+    louie: ['*Zipper noise*'],
+    china: ['Ruff!', 'Woof woof!'],
+    ripley: ['Grr... woof!', 'Ruff!'],
+  };
+
+  return {
+    SPELLS,
+    SPELL_KEYS,
+    BASE_HEALTH,
+    HEALTH_PER_LEVEL,
+    BASE_MANA,
+    MANA_PER_LEVEL,
+    MAX_MANA,
+    levelFromXp,
+    maxHealthFor,
+    maxManaFor,
+    WEAPONS,
+    HAIR_STYLES,
+    HAIR_COLORS,
+    BEARD_STYLES,
+    ARMORS,
+    ACTIONS,
+    DOGS,
+    DOG_BARKS,
+  };
+});
