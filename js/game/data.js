@@ -35,9 +35,30 @@ window.EmberGameData = (() => {
     bread: ['🍞', 'Bread'],
     cheese: ['🧀', 'Cheese'],
     stew: ['🍲', 'Hearty stew'],
+    iron_bar: ['🧱', 'Iron bar'],
+    steel_bar: ['⚙️', 'Steel bar'],
+    silver_bar: ['🥈', 'Silver bar'],
+    cooked_fish: ['🍽️', 'Cooked fish'],
   };
-  const foodInfo = { bread: { heal: 15, price: 8 }, cheese: { heal: 25, price: 14 }, stew: { heal: 45, price: 30 } };
-  const sellPrices = { wood: 7, ore: 12, coal: 18, silver: 28, gold: 45, gem: 70, fish: 9 };
+  const foodInfo = {
+    bread: { heal: 15, price: 8 },
+    cheese: { heal: 25, price: 14 },
+    stew: { heal: 45, price: 30 },
+    cooked_fish: { heal: 20, price: 0 },
+  };
+  const sellPrices = {
+    wood: 7,
+    ore: 12,
+    coal: 18,
+    silver: 28,
+    gold: 45,
+    gem: 70,
+    fish: 9,
+    iron_bar: 32,
+    steel_bar: 48,
+    silver_bar: 38,
+    cooked_fish: 16,
+  };
   const BUILDINGS = [
     { type: 'sell', name: 'Sell shop', x: 3, y: 10 },
     { type: 'armor', name: 'Armor shop', x: 7, y: 10 },
@@ -54,11 +75,22 @@ window.EmberGameData = (() => {
     woodcutting: 'Woodcutting',
     mining: 'Mining',
     fishing: 'Fishing',
+    smithing: 'Smithing',
+    cooking: 'Cooking',
     combat: 'Combat',
     health: 'Health',
     magic: 'Magic',
   };
-  const skillIcons = { woodcutting: '🪓', mining: '⛏️', fishing: '🎣', combat: '⚔️', health: '❤️', magic: '✨' };
+  const skillIcons = {
+    woodcutting: '🪓',
+    mining: '⛏️',
+    fishing: '🎣',
+    smithing: '🔨',
+    cooking: '🍳',
+    combat: '⚔️',
+    health: '❤️',
+    magic: '✨',
+  };
   const weaponInfo = {
     training: { name: 'Training sword', icon: '🗡️', bonus: 0, price: 0 },
     bronze: { name: 'Bronze sword', icon: '⚔️', bonus: 5, price: 45 },
@@ -95,8 +127,24 @@ window.EmberGameData = (() => {
     hp: maxHealthFor(0),
     mp: maxManaFor(0),
     coins: 20,
-    inv: { wood: 0, ore: 0, coal: 0, silver: 0, gold: 0, gem: 0, fish: 0, potion: 2, bread: 1, cheese: 0, stew: 0 },
-    xp: { woodcutting: 0, mining: 0, fishing: 0, combat: 0, health: 0, magic: 0 },
+    inv: {
+      wood: 0,
+      ore: 0,
+      coal: 0,
+      silver: 0,
+      gold: 0,
+      gem: 0,
+      fish: 0,
+      potion: 2,
+      bread: 1,
+      cheese: 0,
+      stew: 0,
+      iron_bar: 0,
+      steel_bar: 0,
+      silver_bar: 0,
+      cooked_fish: 0,
+    },
+    xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
     progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0 },
     claimed: [],
     kills: 0,

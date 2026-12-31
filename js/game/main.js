@@ -136,6 +136,8 @@
   const seedWorld = EmberWorldState.createWorld();
   for (const n of seedWorld.nodes.values())
     objects.push({ type: n.type, x: n.x, y: n.y, area: n.area, id: n.id, cool: state.nodes?.[n.id] || 0 });
+  for (const st of EmberWorldState.STATIONS || [])
+    objects.push({ type: st.type, x: st.x, y: st.y, area: st.area, id: `${st.type}:${st.x}:${st.y}`, cool: 0 });
   for (const e of seedWorld.enemies) enemies.push({ ...e });
   const dogs = EmberWorldState.DOGS.map((d) => ({ ...d, area: AREA_OVERWORLD }));
   const findDog = (id) => dogs.find((d) => d.id === id);
@@ -621,7 +623,7 @@
   function renderPanel() {
     const p = $('#panel-content');
     if (tab === 'inventory') {
-      const usable = ['potion', 'bread', 'cheese', 'stew'].filter((id) => (state.inv[id] || 0) > 0);
+      const usable = ['potion', ...Object.keys(foodInfo)].filter((id) => (state.inv[id] || 0) > 0);
       const slots =
         Object.entries(itemInfo)
           .map(
@@ -666,7 +668,7 @@
             return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0, ((xp - prev) / (next - prev)) * 100)}%"></div></div></div>`;
           })
           .join('') +
-        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Smelt ore into bars at the furnace, forge weapons and armor at the anvil, and cook fish at the range using logs for fuel. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
     }
   }
   function gatherReward(o, cool) {
@@ -691,6 +693,11 @@
     updateUI();
   }
   function interact(o, now) {
+    if (EmberWorldState.STATION_NAMES && EmberWorldState.STATION_NAMES[o.type]) {
+      target = null;
+      openInterior(o.type);
+      return;
+    }
     const t = gameNow();
     if (o.cool > t) {
       const seconds = Math.ceil((o.cool - t) / 1000);
@@ -875,7 +882,82 @@
     toast(`Sold ${itemInfo[id][1]} for ${sellPrices[id]} coins.`);
     updateUI();
   }
+  function craftRecipe(station, id) {
+    if (serverOwnsProgress()) {
+      EmberWorld.craft(station, id);
+      return;
+    }
+    const recipe = ((EmberWorldState.RECIPES || {})[station] || []).find((r) => r.id === id);
+    if (!recipe) return;
+    if (recipe.weapon && state.weapons.includes(recipe.weapon)) {
+      toast(`You already own the ${weaponInfo[recipe.weapon].name}.`);
+      return;
+    }
+    if (recipe.armor && state.armors.includes(recipe.armor)) {
+      toast(`You already own ${ARMORS[recipe.armor].name}.`);
+      return;
+    }
+    for (const [it, n] of Object.entries(recipe.need)) {
+      if ((state.inv[it] || 0) < n) {
+        toast(`You need more materials: ${itemInfo[it][1]}.`);
+        return;
+      }
+    }
+    for (const [it, n] of Object.entries(recipe.need)) state.inv[it] -= n;
+    if (recipe.out) state.inv[recipe.out] = (state.inv[recipe.out] || 0) + 1;
+    if (recipe.weapon) {
+      state.weapons.push(recipe.weapon);
+      state.weapon = recipe.weapon;
+      EmberWorld.weapon(recipe.weapon);
+    }
+    if (recipe.armor) {
+      state.armors.push(recipe.armor);
+      state.armor = recipe.armor;
+      if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
+    }
+    exp(recipe.skill, recipe.xp);
+    worldAction('reward', recipe.out ? `+1 ${itemInfo[recipe.out][1]}` : recipe.name);
+    toast(recipe.verb + (recipe.out ? ` +1 ${itemInfo[recipe.out][1]}.` : ` Equipped ${recipe.name}.`));
+    target = null;
+    updateUI();
+    if (shopDialog.open && interiorType) renderInterior();
+  }
   function renderInterior() {
+    if (EmberWorldState.RECIPES && EmberWorldState.RECIPES[interiorType]) {
+      const station = interiorType,
+        list = EmberWorldState.RECIPES[station];
+      const info = {
+        furnace: [
+          'THE VILLAGE SMITHY',
+          'Furnace',
+          'Smelt ore into bars. Each bar trains Smithing. Iron ore comes from the ridge and coal from the Deep Mine.',
+        ],
+        anvil: ['THE VILLAGE SMITHY', 'Anvil', 'Forge bars into weapons and armor. Forged gear is yours to equip.'],
+        cooking: [
+          'THE VILLAGE HEARTH',
+          'Cooking range',
+          'Cook raw fish into filling meals. Each fish needs one oak log for the fire.',
+        ],
+      }[station];
+      $('#shop-eyebrow').textContent = info[0];
+      $('#shop-title').textContent = info[1];
+      $('#shop-sub').textContent = info[2];
+      const rows = list
+        .map((r) => {
+          const need = Object.entries(r.need)
+            .map(([it, n]) => `${itemInfo[it][0]} ${n} ${itemInfo[it][1]} (${state.inv[it] || 0})`)
+            .join(' + ');
+          const owned =
+            (r.weapon && state.weapons.includes(r.weapon)) || (r.armor && state.armors.includes(r.armor));
+          const can = !owned && Object.entries(r.need).every(([it, n]) => (state.inv[it] || 0) >= n);
+          const gain = r.out ? `+1 ${itemInfo[r.out][1]}` : r.name;
+          return `<div class="shop"><span>${r.icon} ${r.name}<small>${need} · ${gain} · +${r.xp} ${skillNames[r.skill]} XP${owned ? ' · Owned' : ''}</small></span><button data-craft="${station}:${r.id}" ${can ? '' : 'disabled'}>${owned ? 'Owned' : 'Make'}</button></div>`;
+        })
+        .join('');
+      $('#shop-body').innerHTML =
+        `<div class="section-label">RECIPES</div>${rows}<div class="divider"></div><p class="subtext">Your bars: 🧱 ${state.inv.iron_bar || 0} iron · ⚙️ ${state.inv.steel_bar || 0} steel · 🥈 ${state.inv.silver_bar || 0} silver. Sell bars and cooked fish at the Sell shop.</p>`;
+      return;
+    }
     if (interiorType === 'armor') {
       $('#shop-eyebrow').textContent = 'INSIDE THE ARMOR SHOP';
       $('#shop-title').textContent = 'Steel & Shield';
@@ -901,17 +983,13 @@
       $('#shop-title').textContent = 'Hearth & Harvest';
       $('#shop-sub').textContent = 'Hot food and potions. Eat here or use provisions from your Bag.';
       const buy = Object.entries(foodInfo)
+        .filter(([, f]) => f.price > 0)
         .map(
           ([id, f]) =>
             `<div class="shop"><span>${itemInfo[id][0]} ${itemInfo[id][1]}<small>Restores ${f.heal} health · Owned: ${state.inv[id] || 0}</small></span><button data-buyfood="${id}">Buy · ◈ ${f.price}</button></div>`,
         )
         .join('');
-      const eat = [
-        ['potion', 40],
-        ['bread', foodInfo.bread.heal],
-        ['cheese', foodInfo.cheese.heal],
-        ['stew', foodInfo.stew.heal],
-      ]
+      const eat = [['potion', 40], ...Object.entries(foodInfo).map(([id, f]) => [id, f.heal])]
         .filter(([id]) => (state.inv[id] || 0) > 0)
         .map(
           ([id, heal]) =>
@@ -1569,6 +1647,9 @@
         if (o.cool > worldNow) EmberArt.depletedOre(ctx, x, y, o.type, now);
         else EmberArt.oreRock(ctx, x, y, o.type);
       } else if (o.type === 'fish') EmberArt.fish(ctx, x, y, now);
+      else if (o.type === 'furnace') EmberArt.furnace(ctx, x, y, now);
+      else if (o.type === 'anvil') EmberArt.anvil(ctx, x, y);
+      else if (o.type === 'cooking') EmberArt.cookingRange(ctx, x, y, now);
     }
     if (state.area === AREA_OVERWORLD)
       for (const d of dogs) {
@@ -1734,6 +1815,9 @@
               gold: 'Mine gold',
               gem: 'Mine gem',
               fish: 'Fish',
+              furnace: 'Smelt at furnace',
+              anvil: 'Forge at anvil',
+              cooking: 'Cook fish',
               trader: 'Trade',
               barber: 'Visit barber',
             }[hover.type]
@@ -2216,7 +2300,10 @@
     else if (b.dataset.buyweapon) buyShopWeapon(b.dataset.buyweapon);
     else if (b.dataset.buyfood) buyFood(b.dataset.buyfood);
     else if (b.dataset.sellitem) sellResource(b.dataset.sellitem);
-    else if (b.dataset.eat) useProvision(b.dataset.eat);
+    else if (b.dataset.craft) {
+      const [station, id] = b.dataset.craft.split(':');
+      craftRecipe(station, id);
+    } else if (b.dataset.eat) useProvision(b.dataset.eat);
     else return;
     renderInterior();
   });

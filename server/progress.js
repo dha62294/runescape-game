@@ -21,8 +21,24 @@ const {
   areaTileAllowed,
 } = require('../js/shared/world-state/index.js');
 
-const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'combat', 'health', 'magic'];
-const ITEM_KEYS = ['wood', 'ore', 'coal', 'silver', 'gold', 'gem', 'fish', 'potion', 'bread', 'cheese', 'stew'];
+const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'smithing', 'cooking', 'combat', 'health', 'magic'];
+const ITEM_KEYS = [
+  'wood',
+  'ore',
+  'coal',
+  'silver',
+  'gold',
+  'gem',
+  'fish',
+  'potion',
+  'bread',
+  'cheese',
+  'stew',
+  'iron_bar',
+  'steel_bar',
+  'silver_bar',
+  'cooked_fish',
+];
 const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'silver', 'magic'];
 const ITEM_NAMES = {
   wood: 'Oak log',
@@ -36,10 +52,26 @@ const ITEM_NAMES = {
   bread: 'Bread',
   cheese: 'Cheese',
   stew: 'Hearty stew',
+  iron_bar: 'Iron bar',
+  steel_bar: 'Steel bar',
+  silver_bar: 'Silver bar',
+  cooked_fish: 'Cooked fish',
 };
-const ITEM_HEAL = { potion: 40, bread: 15, cheese: 25, stew: 45 };
+const ITEM_HEAL = { potion: 40, bread: 15, cheese: 25, stew: 45, cooked_fish: 20 };
 const FOOD_PRICES = { potion: 25, bread: 8, cheese: 14, stew: 30 };
-const SELL_PRICES = { wood: 7, ore: 12, coal: 18, silver: 28, gold: 45, gem: 70, fish: 9 };
+const SELL_PRICES = {
+  wood: 7,
+  ore: 12,
+  coal: 18,
+  silver: 28,
+  gold: 45,
+  gem: 70,
+  fish: 9,
+  iron_bar: 32,
+  steel_bar: 48,
+  silver_bar: 38,
+  cooked_fish: 16,
+};
 const WEAPON_STATS = {
   training: { name: 'Training sword', bonus: 0, price: 0 },
   bronze: { name: 'Bronze sword', bonus: 5, price: 45 },
@@ -71,8 +103,24 @@ function defaultProgress() {
     hp: maxHealthFor(0),
     mp: maxManaFor(0),
     coins: 20,
-    inv: { wood: 0, ore: 0, coal: 0, silver: 0, gold: 0, gem: 0, fish: 0, potion: 2, bread: 1, cheese: 0, stew: 0 },
-    xp: { woodcutting: 0, mining: 0, fishing: 0, combat: 0, health: 0, magic: 0 },
+    inv: {
+      wood: 0,
+      ore: 0,
+      coal: 0,
+      silver: 0,
+      gold: 0,
+      gem: 0,
+      fish: 0,
+      potion: 2,
+      bread: 1,
+      cheese: 0,
+      stew: 0,
+      iron_bar: 0,
+      steel_bar: 0,
+      silver_bar: 0,
+      cooked_fish: 0,
+    },
+    xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
     progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0 },
     claimed: [],
     kills: 0,

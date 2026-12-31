@@ -317,7 +317,7 @@ function handleMessage(p, m) {
       });
     }
   }
-  if (m.type === 'use' || m.type === 'shop' || m.type === 'claim') {
+  if (m.type === 'use' || m.type === 'shop' || m.type === 'craft' || m.type === 'claim') {
     handleEconomyAction(p, m);
     return;
   }

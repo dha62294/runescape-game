@@ -97,6 +97,12 @@
     [8, 21],
     [6, 23],
   ];
+  // Crafting stations in Oakmeadow: furnace, anvil, and cooking range.
+  const STATIONS = [
+    { type: 'furnace', x: 5, y: 11, area: AREA_OVERWORLD },
+    { type: 'anvil', x: 9, y: 11, area: AREA_OVERWORLD },
+    { type: 'cooking', x: 14, y: 11, area: AREA_OVERWORLD },
+  ];
   const SLIMES = [
     [19, 15],
     [23, 11],
@@ -224,6 +230,7 @@
     GOLD,
     GEM,
     FISH,
+    STATIONS,
     SLIMES,
     BATS,
     GOBLINS,

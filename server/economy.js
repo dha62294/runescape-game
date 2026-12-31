@@ -16,7 +16,14 @@ const {
   rejectAction,
   queueProgressSave,
 } = require('./progress.js');
-const { ARMORS, maxHealthFor } = require('../js/shared/world-state/index.js');
+const {
+  ARMORS,
+  RECIPES,
+  STATIONS,
+  AREA_OVERWORLD,
+  STATION_NAMES,
+  maxHealthFor,
+} = require('../js/shared/world-state/index.js');
 
 function handleEconomyAction(p, m) {
   const id = p.id;
@@ -118,6 +125,74 @@ function handleEconomyAction(p, m) {
       sendProgress(p, { notice: `Sold ${ITEM_NAMES[id]} for ${SELL_PRICES[id]} coins.` });
       queueProgressSave(p);
     }
+  }
+  if (m.type === 'craft') {
+    if (!p.account || !p.progress) return;
+    const station = String(m.station || ''),
+      rid = String(m.recipe || '');
+    const recipe = (RECIPES[station] || []).find((r) => r.id === rid);
+    if (!recipe) return;
+    const stationDef = STATIONS.find((st) => st.type === station);
+    if (
+      !stationDef ||
+      (p.area || AREA_OVERWORLD) !== stationDef.area ||
+      Math.abs(p.x - stationDef.x) + Math.abs(p.y - stationDef.y) > 3
+    ) {
+      rejectAction(p, `Move closer to the ${STATION_NAMES[station] || 'station'}.`);
+      return;
+    }
+    const s = p.progress;
+    if (recipe.weapon) {
+      if (!hasKey(WEAPON_STATS, recipe.weapon)) return;
+      if (s.weapons.includes(recipe.weapon)) {
+        rejectAction(p, `You already own the ${WEAPON_STATS[recipe.weapon].name}.`);
+        return;
+      }
+    }
+    if (recipe.armor) {
+      if (!hasKey(ARMORS, recipe.armor)) return;
+      if (s.armors.includes(recipe.armor)) {
+        rejectAction(p, `You already own ${ARMORS[recipe.armor].name}.`);
+        return;
+      }
+    }
+    for (const [item, n] of Object.entries(recipe.need)) {
+      if (!((s.inv[item] | 0) >= n)) {
+        rejectAction(p, 'You need more materials.');
+        return;
+      }
+    }
+    for (const [item, n] of Object.entries(recipe.need)) s.inv[item] -= n;
+    if (recipe.out) s.inv[recipe.out] = (s.inv[recipe.out] || 0) + 1;
+    let notice = `${recipe.verb} +${recipe.xp} ${recipe.skill} XP.`;
+    if (recipe.weapon) {
+      s.weapons.push(recipe.weapon);
+      s.weapon = recipe.weapon;
+      p.weapon = recipe.weapon;
+      notice = `Forged and equipped ${WEAPON_STATS[recipe.weapon].name}.`;
+      broadcast({ type: 'move', player: publicPlayer(p) }, ws);
+    }
+    if (recipe.armor) {
+      s.armors.push(recipe.armor);
+      s.armor = recipe.armor;
+      p.armor = recipe.armor;
+      notice = `Forged and equipped ${ARMORS[recipe.armor].name}.`;
+      broadcast({ type: 'move', player: publicPlayer(p) }, ws);
+    }
+    s.xp[recipe.skill] = (s.xp[recipe.skill] || 0) + recipe.xp;
+    s.savedAt = Date.now();
+    sendProgress(p, { notice });
+    queueProgressSave(p);
+    broadcast({
+      type: 'action',
+      by: id,
+      kind: 'reward',
+      label: recipe.out ? `+1 ${ITEM_NAMES[recipe.out]}` : recipe.name,
+      x: p.x,
+      y: p.y,
+      t: Date.now(),
+    });
+    return;
   }
   if (m.type === 'claim') {
     if (!p.account || !p.progress) return;

@@ -69,6 +69,86 @@
     antidragon: { name: 'Anti-dragon armor', icon: '🐉', reduce: 8, price: 260, desc: 'Reduces damage by 8.' },
   };
   const ACTIONS = ['tree', 'rock', 'fish', 'combat', 'magic', 'heal', 'reward'];
+  // Crafting recipes per station. Shared by the browser and the world server.
+  const RECIPES = {
+    furnace: [
+      {
+        id: 'iron_bar',
+        name: 'Iron bar',
+        icon: '🧱',
+        need: { ore: 1, coal: 1 },
+        out: 'iron_bar',
+        xp: 12,
+        skill: 'smithing',
+        verb: 'Smelted an iron bar.',
+      },
+      {
+        id: 'steel_bar',
+        name: 'Steel bar',
+        icon: '⚙️',
+        need: { ore: 1, coal: 2 },
+        out: 'steel_bar',
+        xp: 18,
+        skill: 'smithing',
+        verb: 'Smelted a steel bar.',
+      },
+      {
+        id: 'silver_bar',
+        name: 'Silver bar',
+        icon: '🥈',
+        need: { silver: 1 },
+        out: 'silver_bar',
+        xp: 10,
+        skill: 'smithing',
+        verb: 'Smelted a silver bar.',
+      },
+    ],
+    anvil: [
+      {
+        id: 'iron_sword',
+        name: 'Iron sword',
+        icon: '⚔️',
+        need: { iron_bar: 2 },
+        weapon: 'iron',
+        xp: 25,
+        skill: 'smithing',
+        verb: 'Forged an iron sword.',
+      },
+      {
+        id: 'iron_armor',
+        name: 'Iron armor',
+        icon: '🛡️',
+        need: { iron_bar: 3 },
+        armor: 'iron',
+        xp: 30,
+        skill: 'smithing',
+        verb: 'Forged iron armor.',
+      },
+      {
+        id: 'steel_armor',
+        name: 'Steel armor',
+        icon: '🛡️',
+        need: { steel_bar: 3 },
+        armor: 'steel',
+        xp: 40,
+        skill: 'smithing',
+        verb: 'Forged steel armor.',
+      },
+    ],
+    cooking: [
+      {
+        id: 'cooked_fish',
+        name: 'Cooked fish',
+        icon: '🍽️',
+        need: { fish: 1, wood: 1 },
+        out: 'cooked_fish',
+        xp: 10,
+        skill: 'cooking',
+        verb: 'Cooked a fish over the range.',
+      },
+    ],
+  };
+  const STATION_NAMES = { furnace: 'Furnace', anvil: 'Anvil', cooking: 'Cooking range' };
   const DOGS = [
     { id: 'louie', name: 'Louie', coat: 'white', x: 11, y: 12 },
     { id: 'china', name: 'China', coat: 'lightBlack', x: 6, y: 12 },
@@ -97,6 +177,8 @@
     BEARD_STYLES,
     ARMORS,
     ACTIONS,
+    RECIPES,
+    STATION_NAMES,
     DOGS,
     DOG_BARKS,
   };

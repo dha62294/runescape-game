@@ -207,6 +207,7 @@ window.EmberWorld = (() => {
     },
     use: (item) => send({ type: 'use', item }),
     shop: (action, id) => send({ type: 'shop', action, id }),
+    craft: (station, recipe) => send({ type: 'craft', station, recipe }),
     claim: (id) => send({ type: 'claim', id }),
     loadout: (spell, armed) => send({ type: 'loadout', spell, armed }),
     resetProgress: () => send({ type: 'reset' }),
