@@ -12,7 +12,7 @@
   const PITCH = 0.2;
   const COS_P = Math.cos(PITCH);
   const SIN_P = Math.sin(PITCH);
-  const SCALE = 0.95;
+  const SCALE = 1.06;
   const LIGHT = norm3([-0.44, 0.72, 0.62]);
   const HALF = norm3([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
 
@@ -209,226 +209,232 @@
     const look = trader ? TRADER_LOOK : ARMOR_LOOKS[armorKey] || ARMOR_LOOKS.cloth;
     const faces = [];
     const isMetal = !!look.metal;
-    const bodyM = isMetal ? 0.8 : 0.04;
-    const bodySh = isMetal ? 20 : 8;
-    const trimM = isMetal ? 0.65 : 0.1;
-    const skinM = 0.1;
+    const bodyM = isMetal ? 0.5 : 0.03;
+    const bodySh = isMetal ? 12 : 8;
+    const trimM = isMetal ? 0.4 : 0.08;
+    const skinM = 0.05;
     const parts = { faces };
     const hairRgb = hexToRgb(trader ? '#5a4030' : hairHex);
     const style = trader ? 'short' : hairStyle;
+    const eBox = 0.36;
+    const ring = (y, rx, rz, cx, cz, e) => ({ y, rx, rz, cx: cx || 0, cz: cz || 0, e: e || eBox });
 
-    // Torso.
+    // ── Torso: square chest with a flared tunic hem, in OSRS block style. ──
     addLoft(
       faces,
       [
-        { y: 21.6, rx: 7.2, rz: 4.75, e: 0.82 },
-        { y: 22.8, rx: 7.0, rz: 4.55, e: 0.82 },
-        { y: 25.2, rx: 7.6, rz: 4.9, e: 0.82 },
-        { y: 27.6, rx: 6.25, rz: 4.2, e: 0.82 },
-        { y: 30.6, rx: 7.5, rz: 4.9, e: 0.8 },
-        { y: 34.2, rx: 8.6, rz: 5.3, e: 0.8 },
-        { y: 37.4, rx: 9.2, rz: 5.0, e: 0.8 },
-        { y: 39.2, rx: 7.9, rz: 4.15, e: 0.86 },
-        { y: 40.2, rx: 3.5, rz: 2.95, e: 0.92 },
+        ring(21.4, 8.1, 5.05, 0, 0, 0.4),
+        ring(24.2, 7.75, 4.9, 0, 0, 0.4),
+        ring(26.2, 7.35, 4.65, 0, 0, 0.4),
+        ring(27.6, 7.05, 4.4, 0, 0, 0.4),
+        ring(31.0, 8.0, 4.75, 0, 0, 0.38),
+        ring(35.0, 9.15, 4.95, 0, 0, 0.36),
+        ring(38.2, 9.95, 4.85, 0, 0, 0.36),
+        ring(39.7, 8.6, 4.15, 0, 0, 0.42),
+        ring(40.5, 4.0, 2.7, 0, 0, 0.5),
       ],
-      12,
+      8,
       { col: look.torso, m: bodyM, sh: bodySh, part: 'torso' },
     );
 
     // Collar band.
-    addLoft(
-      faces,
-      [
-        { y: 39.7, rx: 4.85, rz: 3.8, e: 0.9 },
-        { y: 40.65, rx: 3.85, rz: 3.15, e: 0.9 },
-      ],
-      10,
-      { col: look.trim, m: trimM, sh: 14, part: 'torso' },
-    );
+    addLoft(faces, [ring(39.6, 5.0, 3.5, 0, 0, 0.45), ring(40.65, 4.0, 2.9, 0, 0, 0.5)], 8, {
+      col: look.trim,
+      m: trimM,
+      sh: 12,
+      part: 'torso',
+    });
 
-    // Belt or waist trim band.
-    addLoft(
-      faces,
-      [
-        { y: 25.7, rx: 7.85, rz: 5.05, e: 0.82 },
-        { y: 27.3, rx: 6.55, rz: 4.4, e: 0.82 },
-      ],
-      12,
-      { col: isMetal ? look.trim : look.leather, m: isMetal ? trimM : 0.12, sh: 12, part: 'torso' },
-    );
+    // Waist belt.
+    addLoft(faces, [ring(26.2, 7.6, 4.85), ring(27.55, 7.25, 4.6)], 8, {
+      col: isMetal ? look.trim : look.leather,
+      m: isMetal ? trimM : 0.08,
+      sh: 12,
+      part: 'torso',
+    });
 
-    // Neck.
-    addLoft(
-      faces,
-      [
-        { y: 38.1, rx: 2.42, rz: 2.42, cz: 0.4, e: 0.95 },
-        { y: 41.2, rx: 2.2, rz: 2.2, cz: 0.4, e: 0.95 },
-      ],
-      8,
-      { col: SKIN_DARK, m: skinM, sh: 6, part: 'head' },
-    );
+    // Armoured plate skirt below the belt.
+    if (isMetal) {
+      addLoft(
+        faces,
+        [
+          ring(22.6, 8.55, 5.35, 0, 0.05, 0.4),
+          ring(25.0, 8.0, 5.05, 0, 0, 0.4),
+          ring(26.3, 7.55, 4.8, 0, 0, 0.4),
+        ],
+        8,
+        { col: shadeCss(hexToRgb(look.torso), 0.9), m: bodyM, sh: bodySh, part: 'torso' },
+      );
+    }
 
-    // Arms and hands.
+    // Neck: square column.
+    addLoft(faces, [ring(38.0, 2.55, 2.55, 0, 0.35, 0.5), ring(41.6, 2.3, 2.3, 0, 0.35, 0.5)], 6, {
+      col: SKIN_DARK,
+      m: skinM,
+      sh: 6,
+      part: 'head',
+    });
+
+    // ── Arms: straight square blocks, hanging at the sides. ──
     for (const s of [-1, 1]) {
       const part = s < 0 ? 'armL' : 'armR';
       // Upper arm (sleeve or plate).
       addLoft(
         faces,
         [
-          { y: 37.4, rx: 2.85, rz: 2.85, cx: s * 9.3, cz: 0.05, e: 0.92 },
-          { y: 35.6, rx: 2.95, rz: 2.95, cx: s * 9.95, cz: 0.1, e: 0.9 },
-          { y: 32.4, rx: 2.7, rz: 2.7, cx: s * 10.65, cz: 0.25, e: 0.9 },
-          { y: 29.3, rx: 2.55, rz: 2.55, cx: s * 10.85, cz: 0.4, e: 0.9 },
+          ring(38.4, 2.8, 2.95, s * 10.05, 0.05, 0.4),
+          ring(35.4, 2.85, 3.0, s * 10.35, 0.1, 0.4),
+          ring(32.4, 2.65, 2.8, s * 10.65, 0.2, 0.4),
+          ring(29.5, 2.55, 2.7, s * 10.8, 0.35, 0.4),
         ],
         8,
-        { col: look.sleeve, m: isMetal ? bodyM : 0.05, sh: bodySh, part },
+        { col: look.sleeve, m: isMetal ? bodyM : 0.03, sh: bodySh, part },
       );
       // Cuff.
-      addLoft(
-        faces,
-        [
-          { y: 28.8, rx: 2.68, rz: 2.68, cx: s * 10.87, cz: 0.45, e: 0.9 },
-          { y: 29.6, rx: 2.74, rz: 2.74, cx: s * 10.83, cz: 0.42, e: 0.9 },
-        ],
-        8,
-        { col: look.trim, m: trimM, sh: 12, part },
-      );
+      addLoft(faces, [ring(28.6, 2.72, 2.85, s * 10.84, 0.4, 0.4), ring(29.8, 2.8, 2.9, s * 10.78, 0.38, 0.4)], 8, {
+        col: look.trim,
+        m: trimM,
+        sh: 12,
+        part,
+      });
       // Forearm.
       addLoft(
         faces,
         [
-          { y: 29.2, rx: 2.45, rz: 2.45, cx: s * 10.87, cz: 0.45, e: 0.92 },
-          { y: 25.4, rx: 2.32, rz: 2.32, cx: s * 11.12, cz: 0.9, e: 0.92 },
-          { y: 22.0, rx: 2.02, rz: 2.02, cx: s * 11.42, cz: 1.35, e: 0.92 },
+          ring(29.1, 2.45, 2.6, s * 10.84, 0.42, 0.4),
+          ring(25.6, 2.32, 2.45, s * 11.05, 0.8, 0.4),
+          ring(22.5, 2.1, 2.3, s * 11.3, 1.25, 0.4),
         ],
         8,
         { col: isMetal ? look.sleeve : SKIN, m: isMetal ? bodyM : skinM, sh: isMetal ? bodySh : 6, part },
       );
-      // Hand.
-      addBall(faces, s * 11.65, 20.5, 1.7, 2.08, 2.45, 2.08, {
-        col: isMetal ? look.sleeve : SKIN,
-        m: isMetal ? bodyM : skinM,
-        sh: isMetal ? bodySh : 6,
-        rings: 5,
-        segs: 7,
-        part,
-      });
+      // Hand: boxy mitt.
+      addLoft(
+        faces,
+        [
+          ring(19.3, 1.75, 2.05, s * 11.42, 1.6, 0.45),
+          ring(20.6, 2.18, 2.3, s * 11.4, 1.5, 0.42),
+          ring(22.5, 2.1, 2.25, s * 11.32, 1.3, 0.42),
+        ],
+        6,
+        {
+          col: isMetal ? look.sleeve : SKIN,
+          m: isMetal ? bodyM : skinM,
+          sh: isMetal ? bodySh : 6,
+          part,
+          capTop: true,
+          capBottom: true,
+        },
+      );
       // Thumb.
-      addBall(faces, s * 10.15, 21.1, 2.5, 0.82, 1.1, 0.9, {
+      addBall(faces, s * 10.35, 21.1, 2.85, 0.85, 1.1, 0.9, {
         col: isMetal ? look.sleeve : SKIN,
         m: isMetal ? bodyM : skinM,
         sh: isMetal ? bodySh : 6,
-        rings: 4,
+        rings: 3,
         segs: 6,
+        e: 0.5,
         part,
       });
     }
 
-    // Legs and boots (thigh and shin are separate bones so knees can bend).
+    // ── Legs: square columns, chunky boots. ──
     for (const s of [-1, 1]) {
       const thigh = s < 0 ? 'thighL' : 'thighR';
       const shin = s < 0 ? 'shinL' : 'shinR';
       addLoft(
         faces,
         [
-          { y: 12.6, rx: 3.05, rz: 3.15, cx: s * 4.25, cz: 0.1, e: 0.88 },
-          { y: 16.0, rx: 3.22, rz: 3.32, cx: s * 4.28, e: 0.88 },
-          { y: 20.4, rx: 3.46, rz: 3.56, cx: s * 4.3, e: 0.88 },
-          { y: 24.4, rx: 3.52, rz: 3.62, cx: s * 4.25, e: 0.88 },
+          ring(24.2, 3.3, 3.5, s * 4.35, 0.05),
+          ring(18.8, 3.1, 3.3, s * 4.35, 0.05),
+          ring(13.0, 2.9, 3.1, s * 4.35, 0.1),
         ],
         8,
-        { col: look.pants, m: isMetal ? bodyM : 0.04, sh: bodySh, part: thigh },
+        { col: look.pants, m: isMetal ? bodyM : 0.03, sh: bodySh, part: thigh },
       );
       addLoft(
         faces,
         [
-          { y: 6.0, rx: 2.5, rz: 2.65, cx: s * 4.25, cz: 0.2, e: 0.88 },
-          { y: 9.2, rx: 2.76, rz: 2.9, cx: s * 4.25, cz: 0.15, e: 0.88 },
-          { y: 13.0, rx: 3.02, rz: 3.12, cx: s * 4.25, cz: 0.1, e: 0.88 },
+          ring(12.9, 2.9, 3.1, s * 4.35, 0.1),
+          ring(9.2, 2.75, 2.95, s * 4.35, 0.15),
+          ring(6.2, 2.58, 2.78, s * 4.35, 0.2),
         ],
         8,
-        { col: look.pants, m: isMetal ? bodyM : 0.04, sh: bodySh, part: shin },
+        { col: look.pants, m: isMetal ? bodyM : 0.03, sh: bodySh, part: shin },
       );
-      addBall(faces, s * 4.25, 12.85, 0.1, 3.08, 2.45, 3.18, {
-        col: look.pants,
-        m: isMetal ? bodyM : 0.04,
-        sh: bodySh,
-        rings: 4,
-        segs: 8,
-        part: shin,
-      });
-      // Knee plates on metal armour.
+      // Knee plate on metal armour.
       if (isMetal) {
-        addBall(faces, s * 4.25, 12.9, 1.85, 2.45, 1.95, 1.55, {
+        addBall(faces, s * 4.35, 12.9, 1.75, 2.5, 1.8, 1.55, {
           col: look.bootTop,
-          m: 0.7,
-          sh: 18,
-          rings: 4,
+          m: 0.4,
+          sh: 14,
+          rings: 3,
           segs: 8,
+          e: 0.45,
           part: shin,
         });
       }
-      // Boot.
+      // Boot: blocky wedge with a raised toe.
       addLoft(
         faces,
         [
-          { y: 0.2, rx: 2.6, rz: 4.15, cx: s * 4.28, cz: 2.35, e: 0.85 },
-          { y: 1.5, rx: 2.76, rz: 3.95, cx: s * 4.26, cz: 2.2, e: 0.85 },
-          { y: 3.5, rx: 2.84, rz: 3.32, cx: s * 4.24, cz: 0.95, e: 0.88 },
-          { y: 5.2, rx: 3.0, rz: 3.12, cx: s * 4.24, cz: 0.35, e: 0.9 },
-          { y: 6.7, rx: 2.9, rz: 3.0, cx: s * 4.24, cz: 0.2, e: 0.9 },
+          ring(0.0, 2.8, 4.45, s * 4.35, 2.45, 0.32),
+          ring(1.4, 3.0, 4.15, s * 4.35, 2.15, 0.32),
+          ring(3.4, 2.95, 3.3, s * 4.35, 0.95, 0.34),
+          ring(6.5, 2.85, 3.0, s * 4.35, 0.2, 0.36),
         ],
         8,
-        { col: look.boot, m: isMetal ? 0.55 : 0.14, sh: 12, part: shin, capBottom: true },
+        { col: look.boot, m: isMetal ? 0.4 : 0.08, sh: 12, part: shin, capBottom: true },
       );
       // Boot cuff.
-      addLoft(
-        faces,
-        [
-          { y: 5.9, rx: 3.12, rz: 3.22, cx: s * 4.24, cz: 0.25, e: 0.9 },
-          { y: 7.0, rx: 3.02, rz: 3.1, cx: s * 4.24, cz: 0.2, e: 0.9 },
-        ],
-        8,
-        { col: look.bootTop, m: isMetal ? 0.65 : 0.14, sh: 12, part: shin },
-      );
+      addLoft(faces, [ring(5.9, 3.08, 3.2, s * 4.35, 0.22, 0.36), ring(7.2, 3.0, 3.1, s * 4.35, 0.2, 0.36)], 8, {
+        col: look.bootTop,
+        m: isMetal ? 0.48 : 0.08,
+        sh: 12,
+        part: shin,
+      });
     }
 
-    // Pauldrons on plate armour.
+    // Shoulder guards on plate armour: angular boxy caps.
     if (isMetal) {
+      const base = hexToRgb(look.torso);
+      const pale = [Math.min(255, base[0] * 1.05), Math.min(255, base[1] * 1.05), Math.min(255, base[2] * 1.05)];
       for (const s of [-1, 1]) {
-        addBall(faces, s * 9.7, 38.3, 0.1, 3.15, 1.7, 3.5, {
-          col: [Math.min(255, hexToRgb(look.torso)[0] * 1.04), Math.min(255, hexToRgb(look.torso)[1] * 1.04), Math.min(255, hexToRgb(look.torso)[2] * 1.04)],
-          m: 0.55,
-          sh: 18,
-          rings: 5,
-          segs: 10,
+        addBall(faces, s * 9.95, 38.15, 0.05, 3.4, 1.75, 3.65, {
+          col: pale,
+          m: 0.42,
+          sh: 14,
+          rings: 4,
+          segs: 8,
+          e: 0.4,
           part: 'torso',
         });
       }
     }
 
-    // Head, ears.
-    addBall(faces, 0, 43.0, 0.15, 4.32, 4.64, 4.52, {
+    // ── Head and ears: rounded box. ──
+    addBall(faces, 0, 43.0, 0.15, 4.78, 5.02, 4.85, {
       col: SKIN,
       m: skinM,
       sh: 6,
-      rings: 8,
+      rings: 7,
       segs: 10,
-      e: 0.94,
+      e: 0.45,
       part: 'head',
     });
     for (const s of [-1, 1]) {
-      addBall(faces, s * 4.52, 42.6, 0.35, 0.78, 1.38, 1.0, {
+      addBall(faces, s * 4.9, 42.7, 0.35, 0.72, 1.3, 0.95, {
         col: SKIN_DARK,
         m: skinM,
         sh: 6,
-        rings: 4,
+        rings: 3,
         segs: 6,
+        e: 0.5,
         part: 'head',
       });
     }
 
-    // Hair.
+    // ── Hair: chunky angular cap with blocky locks. ──
     const hc = (mult) => [
       Math.min(255, hairRgb[0] * mult),
       Math.min(255, hairRgb[1] * mult),
@@ -441,14 +447,14 @@
         let t = (y - opt.cy) / opt.ry;
         t = Math.max(-1, Math.min(1, t));
         const f = Math.sqrt(1 - t * t);
-        rings.push({ y, rx: opt.rx * f, rz: opt.rz * f, cx: opt.cx || 0, cz: opt.cz || 0 });
+        rings.push({ y, rx: opt.rx * f, rz: opt.rz * f, cx: opt.cx || 0, cz: opt.cz || 0, e: 0.42 });
       }
       addLoft(faces, rings, opt.segs || 10, {
         col: hairRgb,
-        m: 0.16,
+        m: 0.1,
         sh: 10,
         part: 'head',
-        jitter: opt.jitter || 0.055,
+        jitter: opt.jitter || 0.04,
         capTop: true,
         skip: (c, y0) => {
           if (opt.skip) return opt.skip(c, y0);
@@ -462,91 +468,59 @@
         },
       });
     }
-    const baseHair = { cy: 43.1, rx: 5.04, ry: 5.16, rz: 5.24, cz: -0.15 };
-    const hairOpts = (o) => Object.assign({}, baseHair, { front: 45.4, side: 43.0, back: 39.6 }, o);
-    function addSideburns() {
-      for (const s of [-1, 1]) {
-        addBall(faces, s * 4.34, 42.75, 1.8, 0.64, 1.5, 0.85, {
-          col: hc(0.97),
-          m: 0.16,
-          sh: 10,
-          part: 'head',
-          rings: 4,
-          segs: 6,
-        });
-      }
-    }
-    function addFringe(drop) {
-      const bumps = [
-        [-3.15, 46.05, 3.42, 1.25, 0.78, 1.0, 0.95],
-        [-1.25, 45.95, 3.9, 1.9, 1.05, 1.08, 1.04],
-        [1.15, 45.98, 3.88, 1.75, 0.96, 1.06, 0.98],
-        [3.15, 46.08, 3.4, 1.2, 0.78, 0.98, 1.02],
-      ];
-      for (const [bx, by, bz, rx, ry, rz, mt] of bumps) {
-        addBall(faces, bx, by + (drop || 0), bz, rx, ry, rz, {
-          col: hc(mt),
-          m: 0.16,
-          sh: 10,
-          part: 'head',
-          rings: 4,
-          segs: 6,
-        });
-      }
-    }
-    function spike(cx0, cz0, y0, h, r, leanX, leanZ, mult) {
-      addLoft(
-        faces,
-        [
-          { y: y0, rx: r, rz: r, cx: cx0, cz: cz0, e: 0.95 },
-          { y: y0 + h * 0.45, rx: r * 0.72, rz: r * 0.72, cx: cx0 + (leanX || 0) * 0.45, cz: cz0 + (leanZ || 0) * 0.45, e: 0.95 },
-          { y: y0 + h, rx: 0.1, rz: 0.1, cx: cx0 + (leanX || 0), cz: cz0 + (leanZ || 0), e: 1 },
-        ],
-        5,
-        { col: hc(mult || 1), m: 0.16, sh: 10, part: 'head' },
-      );
-    }
-    function ballHair(cx0, cy0, cz0, rx, ry, rz, mult, rings, segs) {
-      addBall(faces, cx0, cy0, cz0, rx, ry, rz, {
-        col: hc(mult || 1),
-        m: 0.16,
+    const baseHair = { cy: 43.15, rx: 5.4, ry: 5.5, rz: 5.42, cz: -0.15 };
+    const hairOpts = (o) => Object.assign({}, baseHair, { front: 46.15, side: 43.4, back: 40.2 }, o);
+    const hairBlock = (bx, by, bz, rx, ry, rz, mt, rings, segs) =>
+      addBall(faces, bx, by, bz, rx, ry, rz, {
+        col: hc(mt || 1),
+        m: 0.1,
         sh: 10,
         part: 'head',
-        rings: rings || 5,
-        segs: segs || 7,
+        rings: rings || 3,
+        segs: segs || 6,
+        e: 0.42,
       });
+    function addSideburns() {
+      for (const s of [-1, 1]) hairBlock(s * 4.74, 42.8, 2.0, 0.68, 1.5, 0.85, 0.97, 3, 6);
+    }
+    function addFringe(drop) {
+      const d = drop || 0;
+      const bumps = [
+        [-3.6, 46.6, 3.75, 1.4, 0.9, 1.05, 0.94],
+        [-1.25, 46.4, 4.25, 2.0, 1.05, 1.1, 1.04],
+        [1.3, 46.4, 4.25, 1.92, 1.0, 1.1, 0.97],
+        [3.6, 46.6, 3.75, 1.38, 0.88, 1.05, 1.02],
+      ];
+      for (const [bx, by, bz, rx, ry, rz, mt] of bumps) hairBlock(bx, by + d, bz, rx, ry, rz, mt, 3, 6);
     }
 
-    if (style === 'bob') {
-      hairShell({ cy: 43.1, rx: 5.0, ry: 4.95, rz: 5.2, cz: -0.15, front: 44.9, side: 39.6, back: 39.5 });
-      addFringe(-0.55);
-    } else if (style === 'long') {
-      hairShell(hairOpts({ front: 45.2, side: 39.7, back: 40.4 }));
-      addFringe(-0.15);
+    if (style === 'long') {
+      hairShell(hairOpts({ front: 45.6, side: 40.0, back: 40.4 }));
+      addFringe(-0.1);
       addLoft(
         faces,
         [
-          { y: 27.0, rx: 3.0, rz: 1.0, cz: -4.8 },
-          { y: 30.5, rx: 4.0, rz: 1.35, cz: -5.3 },
-          { y: 35.0, rx: 4.75, rz: 1.55, cz: -5.4 },
-          { y: 39.5, rx: 4.85, rz: 1.65, cz: -4.7 },
-          { y: 42.5, rx: 4.5, rz: 1.55, cz: -3.7 },
+          ring(27.6, 3.1, 1.1, 0, -4.6, 0.42),
+          ring(31.2, 4.1, 1.45, 0, -5.1, 0.42),
+          ring(35.6, 4.85, 1.65, 0, -5.2, 0.42),
+          ring(39.8, 4.9, 1.75, 0, -4.5, 0.42),
+          ring(42.6, 4.55, 1.6, 0, -3.5, 0.42),
         ],
         8,
-        { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.05, capBottom: true },
+        { col: hairRgb, m: 0.1, sh: 10, part: 'head', jitter: 0.04, capBottom: true },
       );
       for (const s of [-1, 1]) {
         addLoft(
           faces,
           [
-            { y: 32.6, rx: 0.5, rz: 0.45, cx: s * 5.5, cz: 3.1 },
-            { y: 34.6, rx: 1.35, rz: 1.15, cx: s * 5.85, cz: 3.2 },
-            { y: 37.4, rx: 1.6, rz: 1.35, cx: s * 5.75, cz: 2.85 },
-            { y: 40.0, rx: 1.55, rz: 1.35, cx: s * 5.2, cz: 2.0 },
-            { y: 42.2, rx: 1.3, rz: 1.2, cx: s * 4.65, cz: 0.75 },
+            ring(32.2, 0.55, 0.5, s * 5.5, 3.05, 0.42),
+            ring(34.4, 1.35, 1.15, s * 5.9, 3.15, 0.42),
+            ring(37.4, 1.6, 1.35, s * 5.8, 2.8, 0.42),
+            ring(40.2, 1.55, 1.35, s * 5.2, 1.95, 0.42),
+            ring(42.4, 1.3, 1.2, s * 4.65, 0.7, 0.42),
           ],
           6,
-          { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.05 },
+          { col: hairRgb, m: 0.1, sh: 10, part: 'head', jitter: 0.04 },
         );
       }
     } else if (style === 'ponytail') {
@@ -556,101 +530,119 @@
       addLoft(
         faces,
         [
-          { y: 37.4, rx: 0.55, rz: 0.5, cx: 5.5, cz: -0.4 },
-          { y: 39.8, rx: 1.3, rz: 1.2, cx: 6.0, cz: -0.8 },
-          { y: 42.6, rx: 1.8, rz: 1.6, cx: 5.9, cz: -1.2 },
-          { y: 45.2, rx: 1.9, rz: 1.7, cx: 4.9, cz: -1.6 },
-          { y: 47.0, rx: 1.6, rz: 1.5, cx: 2.9, cz: -1.8 },
-          { y: 47.9, rx: 1.05, rz: 1.05, cx: 1.0, cz: -1.2 },
+          ring(37.4, 0.6, 0.55, 5.4, -0.5, 0.45),
+          ring(40.2, 1.4, 1.3, 5.95, -1.0, 0.45),
+          ring(43.4, 1.85, 1.65, 5.6, -1.5, 0.45),
+          ring(46.4, 1.8, 1.6, 4.1, -1.9, 0.45),
+          ring(48.0, 1.3, 1.25, 1.8, -1.6, 0.45),
         ],
         7,
-        { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.05 },
+        { col: hairRgb, m: 0.1, sh: 10, part: 'head', jitter: 0.04 },
       );
-      addBall(faces, 3.6, 47.1, -1.7, 1.35, 0.52, 1.35, {
+      addBall(faces, 4.2, 46.4, -1.7, 1.35, 0.55, 1.35, {
         col: look.trim,
         m: trimM,
         sh: 12,
         part: 'head',
-        rings: 4,
-        segs: 7,
+        rings: 3,
+        segs: 6,
+        e: 0.45,
       });
     } else if (style === 'bun') {
       hairShell(hairOpts({}));
       addFringe(0);
       addSideburns();
-      ballHair(0, 47.6, -1.5, 2.25, 1.95, 2.2, 1.02, 5, 8);
-      addBall(faces, 0, 47.25, -0.95, 1.5, 0.55, 1.55, {
+      hairBlock(0, 47.2, -1.7, 2.3, 2.05, 2.15, 1.02, 4, 7);
+      addBall(faces, 0, 46.9, -1.1, 1.55, 0.55, 1.55, {
         col: look.trim,
         m: trimM,
         sh: 12,
         part: 'head',
-        rings: 4,
-        segs: 7,
+        rings: 3,
+        segs: 6,
+        e: 0.45,
       });
     } else if (style === 'spiky') {
       hairShell(hairOpts({}));
       addFringe(0.1);
       addSideburns();
       const spikes = [
-        [0, 0.2, 47.0, 3.0, 1.35, 0, -0.3],
-        [-2.2, 0.4, 46.6, 2.7, 1.2, -0.7, -0.2],
-        [2.2, 0.4, 46.6, 2.7, 1.2, 0.7, -0.2],
-        [-3.3, -1.2, 45.3, 2.4, 1.1, -0.9, -0.2],
-        [3.3, -1.2, 45.3, 2.4, 1.1, 0.9, -0.2],
-        [-1.3, -2.4, 45.6, 2.6, 1.2, -0.4, -0.9],
-        [1.3, -2.4, 45.6, 2.6, 1.2, 0.4, -0.9],
-        [0, 2.3, 46.0, 2.1, 1.1, 0, 0.6],
-        [0, -2.9, 45.8, 2.4, 1.2, 0, -1.1],
+        [0, 0.2, 47.2, 3.0, 1.45, 0, -0.3],
+        [-2.3, 0.4, 46.8, 2.7, 1.3, -0.7, -0.2],
+        [2.3, 0.4, 46.8, 2.7, 1.3, 0.7, -0.2],
+        [-3.5, -1.2, 45.4, 2.3, 1.2, -0.9, -0.2],
+        [3.5, -1.2, 45.4, 2.3, 1.2, 0.9, -0.2],
+        [-1.3, -2.4, 45.8, 2.5, 1.3, -0.4, -0.9],
+        [1.3, -2.4, 45.8, 2.5, 1.3, 0.4, -0.9],
+        [0, -2.9, 45.9, 2.4, 1.3, 0, -1.1],
       ];
-      for (const [sx0, sz0, sy0, sh, sr, lx, lz] of spikes) spike(sx0, sz0, sy0, sh, sr, lx, lz);
+      for (const [sx0, sz0, sy0, sh, sr, lx, lz] of spikes) {
+        addLoft(
+          faces,
+          [
+            ring(sy0 - 0.4, sr * 0.85, sr * 0.85, sx0, sz0, 0.5),
+            ring(sy0 + sh * 0.45, sr * 0.62, sr * 0.62, sx0 + lx * 0.45, sz0 + lz * 0.45, 0.5),
+            ring(sy0 + sh, 0.18, 0.18, sx0 + lx, sz0 + lz, 0.6),
+          ],
+          6,
+          { col: hc(1.03), m: 0.1, sh: 10, part: 'head', capBottom: true },
+        );
+      }
+    } else if (style === 'bob') {
+      hairShell(hairOpts({ front: 46.1, side: 41.6, back: 41.2 }));
+      addFringe(0);
     } else if (style === 'braids') {
       hairShell(hairOpts({}));
       addFringe(0);
       addSideburns();
       for (const s of [-1, 1]) {
-        for (let k = 0; k < 5; k++) {
+        for (let k = 0; k < 4; k++) {
           const side = k % 2 ? 0.45 : -0.32;
-          ballHair(s * (4.7 + side), 41.4 - k * 2.55, 1.7 + k * 0.3, 1.24, 1.6, 1.24, k % 2 ? 1.07 : 0.94, 4, 6);
+          hairBlock(s * (4.8 + side), 41.2 - k * 2.65, 1.75 + k * 0.28, 1.28, 1.6, 1.28, k % 2 ? 1.05 : 0.93, 3, 6);
         }
-        addBall(faces, s * 4.7, 29.6, 3.05, 0.9, 0.62, 0.9, {
+        addBall(faces, s * 4.8, 29.4, 3.0, 0.9, 0.62, 0.9, {
           col: look.trim,
           m: trimM,
           sh: 12,
           part: 'head',
-          rings: 4,
+          rings: 3,
           segs: 6,
+          e: 0.45,
         });
       }
     } else if (style === 'mohawk') {
-      hairShell(
-        hairOpts({
-          skip: (c, y0) => Math.abs(Math.sin(c)) > 0.45 || y0 < 43.3,
-        }),
-      );
+      hairShell(hairOpts({ skip: (c, y0) => Math.abs(Math.sin(c)) > 0.45 || y0 < 43.3 }));
       const crest = [
-        [0.55, 3.1, 46.1, 2.1, 1.1, 1.1, 0.15],
-        [-0.5, 1.7, 47.0, 2.6, 1.2, -1.0, 0],
-        [0.45, -0.1, 47.5, 2.9, 1.25, 0.9, -0.1],
-        [-0.45, -1.9, 47.0, 2.5, 1.15, -0.9, -0.2],
-        [0.35, -3.3, 46.0, 2.0, 1.05, 0.7, -0.5],
+        [0.55, 3.1, 46.2, 2.3, 1.2],
+        [-0.5, 1.7, 47.0, 2.8, 1.35],
+        [0.45, -0.1, 47.5, 3.1, 1.4],
+        [-0.45, -1.9, 47.0, 2.7, 1.3],
+        [0.35, -3.3, 46.1, 2.2, 1.2],
       ];
-      for (const [cx0, cz0, y0, h, r, lx, lz] of crest) spike(cx0, cz0, y0, h, r, lx, lz);
+      for (const [cz0, y0, h, sr] of crest) {
+        addLoft(
+          faces,
+          [
+            ring(y0 - 0.5, 1.25, sr, 0, cz0, 0.42),
+            ring(y0 + h * 0.5, 1.15, sr * 0.8, 0, cz0 - 0.1, 0.42),
+            ring(y0 + h, 0.35, 0.45, 0, cz0 - 0.25, 0.5),
+          ],
+          6,
+          { col: hc(1.03), m: 0.1, sh: 10, part: 'head', capBottom: true },
+        );
+      }
     } else if (style === 'afro') {
-      hairShell({ cy: 44.1, rx: 6.1, ry: 5.35, rz: 5.7, cz: -0.2, front: 44.3, side: 40.4, back: 39.4, jitter: 0.1 });
-      const lumps = [
-        [0, 44.1, 4.9, 2.05, 0.98, 6, 8],
-        [-4.6, 45.1, 2.7, 1.95, 1.04, 5, 7],
-        [4.6, 45.1, 2.7, 1.95, 0.96, 5, 7],
-        [-5.3, 42.6, 1.0, 1.85, 0.97, 5, 7],
-        [5.3, 42.6, 1.0, 1.85, 1.03, 5, 7],
-        [-3.3, 47.4, 1.5, 1.85, 1.02, 5, 7],
-        [3.3, 47.4, 1.5, 1.85, 0.95, 5, 7],
-        [0, 48.5, 0.9, 1.95, 0.99, 5, 7],
-        [-2.1, 42.9, 4.5, 1.85, 0.96, 5, 7],
-        [2.1, 42.9, 4.5, 1.85, 1.05, 5, 7],
-        [0, 45.3, 5.1, 1.75, 1.03, 5, 7],
-      ];
-      for (const [bx, by, bz, r, mt, rg, sg] of lumps) ballHair(bx, by, bz, r, r * 0.92, r, mt, rg, sg);
+      hairShell({ cy: 44.2, rx: 6.0, ry: 5.3, rz: 5.65, cz: -0.2, front: 45.4, side: 40.8, back: 39.6, jitter: 0.07 });
+      for (const [bx, by, bz, r] of [
+        [0, 44.3, 4.85, 2.0],
+        [-4.5, 45.2, 2.5, 1.9],
+        [4.5, 45.2, 2.5, 1.9],
+        [0, 48.5, 0.9, 2.0],
+        [-3.4, 47.3, 1.4, 1.75],
+        [3.4, 47.3, 1.4, 1.75],
+      ]) {
+        hairBlock(bx, by, bz, r, r * 0.92, r, 1, 4, 7);
+      }
     } else if (style === 'twintails') {
       hairShell(hairOpts({}));
       addFringe(0);
@@ -659,23 +651,24 @@
         addLoft(
           faces,
           [
-            { y: 32.4, rx: 0.45, rz: 0.45, cx: s * 5.7, cz: 0.9 },
-            { y: 34.8, rx: 1.25, rz: 1.15, cx: s * 5.95, cz: 1.1 },
-            { y: 38.0, rx: 1.55, rz: 1.35, cx: s * 6.1, cz: 0.9 },
-            { y: 41.2, rx: 1.6, rz: 1.4, cx: s * 5.9, cz: 0.5 },
-            { y: 44.3, rx: 1.45, rz: 1.3, cx: s * 5.4, cz: 0 },
-            { y: 46.4, rx: 0.9, rz: 0.9, cx: s * 4.8, cz: -0.35 },
+            ring(32.4, 0.5, 0.5, s * 5.7, 0.9, 0.42),
+            ring(34.8, 1.3, 1.2, s * 5.95, 1.1, 0.42),
+            ring(38.0, 1.6, 1.4, s * 6.1, 0.9, 0.42),
+            ring(41.2, 1.65, 1.45, s * 5.9, 0.5, 0.42),
+            ring(44.3, 1.5, 1.35, s * 5.4, 0, 0.42),
+            ring(46.4, 0.95, 0.95, s * 4.8, -0.35, 0.42),
           ],
-          7,
-          { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.04 },
+          6,
+          { col: hairRgb, m: 0.1, sh: 10, part: 'head', jitter: 0.04 },
         );
         addBall(faces, s * 5.55, 44.7, 0.15, 1.35, 0.52, 1.4, {
           col: look.trim,
           m: trimM,
           sh: 12,
           part: 'head',
-          rings: 4,
-          segs: 7,
+          rings: 3,
+          segs: 6,
+          e: 0.45,
         });
       }
     } else {
@@ -686,78 +679,76 @@
       }
     }
 
-    // Facial hair.
+    // ── Facial hair: blocky chunks. ──
     const beard = trader ? 'none' : beardStyle;
     const bcol = hc(0.93);
     const beardBall = (cx0, cy0, cz0, rx, ry, rz, col, rings, segs) =>
       addBall(faces, cx0, cy0, cz0, rx, ry, rz, {
         col: col || bcol,
-        m: 0.15,
+        m: 0.08,
         sh: 9,
         part: 'head',
-        rings: rings || 5,
+        rings: rings || 4,
         segs: segs || 7,
+        e: 0.45,
       });
     if (beard === 'stubble') {
-      beardBall(0, 40.15, 2.1, 3.65, 2.55, 2.75, mixRgb(hexToRgb(SKIN), hairRgb, 0.42), 5, 8);
+      beardBall(0, 40.15, 2.1, 3.7, 2.5, 2.8, mixRgb(hexToRgb(SKIN), hairRgb, 0.42), 4, 8);
     } else if (beard === 'mutton') {
-      for (const s of [-1, 1]) beardBall(s * 3.78, 40.35, 1.65, 1.55, 3.1, 2.15, null, 5, 7);
-      beardBall(0, 42.15, 4.35, 2.25, 0.58, 0.68);
+      for (const s of [-1, 1]) beardBall(s * 3.85, 40.35, 1.65, 1.55, 3.1, 2.15, null, 4, 7);
+      beardBall(0, 42.15, 4.38, 2.25, 0.58, 0.68);
     } else if (beard === 'mustache') {
-      beardBall(0, 42.15, 4.35, 2.3, 0.6, 0.7);
+      beardBall(0, 42.15, 4.38, 2.3, 0.6, 0.7);
     } else if (beard === 'goatee') {
       beardBall(0, 39.55, 3.2, 1.7, 2.2, 1.65);
-      beardBall(0, 42.15, 4.35, 2.25, 0.58, 0.68);
+      beardBall(0, 42.15, 4.38, 2.25, 0.58, 0.68);
     } else if (beard === 'full' || beard === 'long' || beard === 'wizard') {
-      beardBall(0, 39.3, 2.45, 3.4, 2.6, 2.7, null, 6, 8);
-      for (const s of [-1, 1]) beardBall(s * 3.78, 41.2, 1.65, 1.2, 2.3, 1.65, null, 5, 7);
-      beardBall(0, 42.15, 4.35, 2.25, 0.58, 0.68);
+      beardBall(0, 39.3, 2.45, 3.45, 2.6, 2.75, null, 5, 8);
+      for (const s of [-1, 1]) beardBall(s * 3.85, 41.2, 1.65, 1.2, 2.3, 1.65, null, 4, 7);
+      beardBall(0, 42.15, 4.38, 2.25, 0.58, 0.68);
       if (beard === 'long') {
         addLoft(
           faces,
           [
-            { y: 33.4, rx: 0.8, rz: 0.7, cz: 3.55 },
-            { y: 35.5, rx: 1.7, rz: 1.35, cz: 3.35 },
-            { y: 37.8, rx: 2.55, rz: 1.95, cz: 3.05 },
-            { y: 39.8, rx: 2.8, rz: 2.1, cz: 2.65 },
+            ring(33.4, 0.8, 0.7, 0, 3.55, 0.45),
+            ring(35.5, 1.7, 1.35, 0, 3.35, 0.45),
+            ring(37.8, 2.55, 1.95, 0, 3.05, 0.45),
+            ring(39.8, 2.8, 2.1, 0, 2.65, 0.45),
           ],
-          8,
-          { col: bcol, m: 0.15, sh: 9, part: 'head', jitter: 0.05, capBottom: true },
+          7,
+          { col: bcol, m: 0.08, sh: 9, part: 'head', jitter: 0.04, capBottom: true },
         );
       } else if (beard === 'wizard') {
         addLoft(
           faces,
           [
-            { y: 30.6, rx: 0.55, rz: 0.5, cz: 3.75 },
-            { y: 33.0, rx: 1.4, rz: 1.05, cz: 3.55 },
-            { y: 36.0, rx: 2.15, rz: 1.6, cz: 3.25 },
-            { y: 38.6, rx: 2.7, rz: 2.0, cz: 2.85 },
-            { y: 40.0, rx: 2.8, rz: 2.1, cz: 2.55 },
+            ring(30.6, 0.55, 0.5, 0, 3.75, 0.45),
+            ring(33.0, 1.4, 1.05, 0, 3.55, 0.45),
+            ring(36.0, 2.15, 1.6, 0, 3.25, 0.45),
+            ring(38.6, 2.7, 2.0, 0, 2.85, 0.45),
+            ring(40.0, 2.8, 2.1, 0, 2.55, 0.45),
           ],
-          8,
-          { col: bcol, m: 0.15, sh: 9, part: 'head', jitter: 0.05, capBottom: true },
+          7,
+          { col: bcol, m: 0.08, sh: 9, part: 'head', jitter: 0.04, capBottom: true },
         );
       }
     }
 
     // Trader headband and knot.
     if (trader) {
-      addLoft(
-        faces,
-        [
-          { y: 45.0, rx: 4.5, rz: 4.75, cz: -0.1 },
-          { y: 45.95, rx: 4.2, rz: 4.5, cz: -0.1 },
-        ],
-        10,
-        { col: look.trim, m: trimM, sh: 12, part: 'head' },
-      );
+      addLoft(faces, [ring(45.0, 4.7, 4.85, 0, -0.1, 0.42), ring(46.0, 4.4, 4.6, 0, -0.1, 0.42)], 8, {
+        col: look.trim,
+        m: trimM,
+        sh: 12,
+        part: 'head',
+      });
       for (const k of [0, 1]) {
         addLoft(
           faces,
           [
-            { y: 41.5 - k * 0.4, rx: 0.55, rz: 0.5, cx: -4.4 - k * 0.8, cz: -2.7 - k * 0.4 },
-            { y: 44.0, rx: 0.78, rz: 0.65, cx: -3.85 - k * 0.5, cz: -2.4 - k * 0.3 },
-            { y: 45.6, rx: 0.65, rz: 0.6, cx: -3.5 - k * 0.3, cz: -2.2 - k * 0.2 },
+            ring(41.6 - k * 0.4, 0.55, 0.5, -4.5 - k * 0.8, -2.7 - k * 0.4, 0.5),
+            ring(44.0, 0.78, 0.65, -3.95 - k * 0.5, -2.4 - k * 0.3, 0.5),
+            ring(45.6, 0.65, 0.6, -3.6 - k * 0.3, -2.2 - k * 0.2, 0.5),
           ],
           5,
           { col: look.trim, m: trimM, sh: 12, part: 'head' },
@@ -773,6 +764,7 @@
     parts.hairRgb = hairRgb;
     return parts;
   }
+
 
 
   function shadeCss(rgb, f) {
@@ -804,6 +796,7 @@
   function drawEye(c, ex, ey, closed) {
     c.save();
     c.translate(ex, ey);
+    c.scale(1.12, 1.12);
     if (closed) {
       c.strokeStyle = '#3a2417';
       c.lineWidth = 0.34;
@@ -1093,7 +1086,7 @@
     };
 
     const cx = x + 24;
-    const cyBase = y + 45.4 - bob;
+    const cyBase = y + 49.6 - bob;
     const pr = (px, py, pz) => {
       const yc = py * COS_P - pz * SIN_P;
       return [cx + px * SCALE, cyBase - yc * SCALE];
@@ -1136,11 +1129,11 @@
       if (nz <= 0.01) continue;
       const d = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
       const metal = f.m > 0.3;
-      const fac = Math.min(1.14, (metal ? 0.46 : 0.54) + (metal ? 0.82 : 0.56) * d);
+      const fac = Math.min(1.12, (metal ? 0.42 : 0.46) + (metal ? 0.78 : 0.66) * d);
       let sp = 0;
       if (f.m > 0) {
         const h = Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]);
-        sp = Math.pow(h, f.sh) * f.m + (metal ? Math.pow(h, 3) * 0.16 * f.m : 0);
+        sp = Math.pow(h, f.sh) * f.m * 0.8 + (metal ? Math.pow(h, 3) * 0.08 * f.m : 0);
         if (sp > 0.95) sp = 0.95;
       }
       const rgb = f.c;
@@ -1161,8 +1154,8 @@
     c.lineCap = 'round';
 
     // Ground shadow.
-    ellipse(c, cx, y + 45.7, 11.4, 3.1, '#0c1f1860');
-    ellipse(c, cx, y + 46.0, 8.2, 1.9, '#07151066');
+    ellipse(c, cx, y + 49.9, 12.4, 3.3, '#0c1f1860');
+    ellipse(c, cx, y + 50.2, 8.8, 2.0, '#07151066');
 
     for (const o of out) {
       c.beginPath();
@@ -1185,21 +1178,21 @@
       const browRgb = mixRgb(model.hairRgb, [96, 66, 42], 0.22);
       const closed = !pose.preview && now % 4800 < 110;
       for (const s of [-1, 1]) {
-        const e = prF(s * 1.86, 43.22, 4.22);
+        const e = prF(s * 2.02, 43.3, 4.6);
         drawEye(c, e[0], e[1], closed);
-        const b1 = prF(s * 0.72, 44.52, 4.16), b2 = prF(s * 1.86, 44.74, 3.96), b3 = prF(s * 2.98, 44.7, 3.5);
+        const b1 = prF(s * 0.8, 44.62, 4.55), b2 = prF(s * 2.02, 44.86, 4.32), b3 = prF(s * 3.2, 44.82, 3.85);
         c.strokeStyle = shadeCss(browRgb, 1);
-        c.lineWidth = 0.44;
+        c.lineWidth = 0.46;
         c.lineCap = 'round';
         c.beginPath();
         c.moveTo(b1[0], b1[1]);
         c.quadraticCurveTo(b2[0], b2[1] - 0.18, b3[0], b3[1]);
         c.stroke();
       }
-      const ckL = prF(-2.4, 42.25, 3.95), ckR = prF(2.4, 42.25, 3.95);
+      const ckL = prF(-2.62, 42.3, 4.3), ckR = prF(2.62, 42.3, 4.3);
       ellipse(c, ckL[0], ckL[1], 0.95, 0.68, 'rgba(180,100,70,.08)');
       ellipse(c, ckR[0], ckR[1], 0.95, 0.68, 'rgba(180,100,70,.08)');
-      const n1 = prF(0.45, 43.6, 4.34), n2 = prF(0.56, 42.52, 4.46), n3 = prF(0, 42.22, 4.52), n4 = prF(-0.52, 42.44, 4.42);
+      const n1 = prF(0.48, 43.68, 4.72), n2 = prF(0.6, 42.55, 4.84), n3 = prF(0, 42.24, 4.9), n4 = prF(-0.56, 42.47, 4.8);
       c.strokeStyle = 'rgba(150,95,60,.52)';
       c.lineWidth = 0.32;
       c.beginPath();
@@ -1209,14 +1202,14 @@
       c.stroke();
       ellipse(c, n3[0] - 0.15, n3[1] - 0.05, 0.52, 0.22, 'rgba(110,65,40,.4)');
       if (!['full', 'long', 'wizard'].includes(model.beard)) {
-        const m1 = prF(-0.95, 41.2, 4.38), m2 = prF(0, 41.06, 4.52), m3 = prF(0.95, 41.2, 4.38);
+        const m1 = prF(-1.05, 41.24, 4.72), m2 = prF(0, 41.08, 4.86), m3 = prF(1.05, 41.24, 4.72);
         c.strokeStyle = 'rgba(110,58,44,.9)';
-        c.lineWidth = 0.34;
+        c.lineWidth = 0.36;
         c.beginPath();
         c.moveTo(m1[0], m1[1]);
-        c.quadraticCurveTo(m2[0], m2[1] + 0.46, m3[0], m3[1]);
+        c.quadraticCurveTo(m2[0], m2[1] + 0.52, m3[0], m3[1]);
         c.stroke();
-        const lp = prF(0, 40.72, 4.44);
+        const lp = prF(0, 40.72, 4.78);
         ellipse(c, lp[0], lp[1], 0.68, 0.2, 'rgba(170,95,72,.22)');
       }
     }
@@ -1342,16 +1335,6 @@
         c.lineTo(v2[0], v2[1]);
         c.lineTo(v3[0], v3[1]);
         c.stroke();
-        // Cloth folds beside the chest.
-        c.strokeStyle = armorKey === 'leather' ? 'rgba(45,25,10,.3)' : 'rgba(10,30,40,.3)';
-        c.lineWidth = 0.5;
-        for (const s of [-1, 1]) {
-          const f1 = pr(s * 4.3, 35.0, 5.0), f2 = pr(s * 3.3, 28.6, 5.0);
-          c.beginPath();
-          c.moveTo(f1[0], f1[1]);
-          c.quadraticCurveTo(f1[0] + s * 0.9, (f1[1] + f2[1]) / 2, f2[0], f2[1]);
-          c.stroke();
-        }
         c.strokeStyle = shadeCss(trimRgb, 0.86);
         c.lineWidth = 0.3;
         for (let k = 0; k < 2; k++) {
