@@ -57,5 +57,50 @@ window.EmberGameAudio = (() => {
     } catch {}
   }
 
-  return { zipperSound, barkSound };
+  function screechSound() {
+    try {
+      audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const t0 = audioCtx.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const t = t0 + i * 0.15,
+          dur = i === 2 ? 0.2 : 0.1,
+          f0 = 2500 + i * 300;
+        const osc = audioCtx.createOscillator(),
+          osc2 = audioCtx.createOscillator(),
+          lfo = audioCtx.createOscillator(),
+          lfoGain = audioCtx.createGain(),
+          filter = audioCtx.createBiquadFilter(),
+          gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f0 * 1.25, t);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 0.7, t + dur);
+        lfo.frequency.value = 58;
+        lfoGain.gain.value = 420;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        osc2.type = 'square';
+        osc2.frequency.setValueAtTime(f0 * 1.5, t);
+        osc2.frequency.exponentialRampToValueAtTime(f0 * 0.88, t + dur);
+        filter.type = 'bandpass';
+        filter.frequency.value = f0;
+        filter.Q.value = 0.8;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.09, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc2.start(t);
+        lfo.start(t);
+        osc.stop(t + dur + 0.02);
+        osc2.stop(t + dur + 0.02);
+        lfo.stop(t + dur + 0.02);
+      }
+    } catch {}
+  }
+
+  return { zipperSound, barkSound, screechSound };
 })();

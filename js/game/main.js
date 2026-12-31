@@ -48,7 +48,7 @@
     initial,
     hydrateState,
   } = EmberGameData;
-  const { barkSound } = EmberGameAudio;
+  const { barkSound, screechSound } = EmberGameAudio;
   const { level, xpForLevel, topXpSkill } = EmberGameXp;
   const { at, distance } = EmberGameRouting;
 
@@ -81,6 +81,7 @@
     toastTimer = 0,
     hover = null,
     hoverDog = null,
+    hoverConure = false,
     hoverPeer = null,
     hoverDoor = null,
     followingPlayerId = null,
@@ -143,6 +144,20 @@
   for (const e of seedWorld.enemies) enemies.push({ ...e });
   const dogs = EmberWorldState.DOGS.map((d) => ({ ...d, area: AREA_OVERWORLD }));
   const findDog = (id) => dogs.find((d) => d.id === id);
+  // Mango the green cheek conure: hops by the road and screeches when you come close or click it.
+  const conure = { ...EmberWorldState.CONURE, area: AREA_OVERWORLD, screechAt: 0, nextAt: Date.now() + 900 };
+  function screechConure(self) {
+    const now = Date.now();
+    if (now - conure.screechAt < 450) return;
+    conure.screechAt = now;
+    conure.nextAt = now + 3800 + Math.random() * 2500;
+    const list = EmberWorldState.CONURE_SCREECHES || ['SKREEE!'];
+    const text = list[Math.floor(Math.random() * list.length)];
+    speechBubbles.set('conure', { name: conure.name, text, at: now });
+    effects.push({ kind: 'bark', x: conure.x, y: conure.y, label: '', at: now, life: 700 });
+    screechSound();
+    if (self && !isTouch()) toast(`${conure.name} the conure screeches: ${text}`);
+  }
   // ── Sound, dogs, and shared action helpers ───────────────────────────────────
   // Sound effects come from EmberGameAudio.
   function showBark(dog, text, self) {
@@ -1212,6 +1227,7 @@
     if (authLocked) return;
     hover = null;
     hoverDog = null;
+    hoverConure = false;
     hoverPeer = null;
     hoverDoor = null;
     const pos = canvasPos(ev),
@@ -1248,6 +1264,15 @@
       if (!path.length) {
         if (distance(state, dog) <= 1) doTarget(Date.now());
         else toast('That way is blocked.');
+      }
+      return;
+    }
+    if (state.area === AREA_OVERWORLD && conure.x === tile.x && conure.y === tile.y) {
+      target = null;
+      if (distance(state, conure) <= 2.5) screechConure(true);
+      else {
+        path = route(state, conure, 2);
+        if (!path.length) screechConure(true);
       }
       return;
     }
@@ -1304,6 +1329,7 @@
     if (ev.pointerType && ev.pointerType !== 'mouse') {
       hover = null;
       hoverDog = null;
+      hoverConure = false;
       hoverPeer = null;
       hoverDoor = null;
       return;
@@ -1316,16 +1342,19 @@
     if (hoverPeer) {
       hover = null;
       hoverDog = null;
+      hoverConure = false;
       return;
     }
     hoverDoor = doorAt(tile.x, tile.y);
     if (hoverDoor) {
       hover = null;
       hoverDog = null;
+      hoverConure = false;
       return;
     }
     hoverDog = state.area === AREA_OVERWORLD ? dogs.find((d) => d.x === tile.x && d.y === tile.y) || null : null;
-    hover = hoverDog
+    hoverConure = state.area === AREA_OVERWORLD && tile.x === conure.x && tile.y === conure.y;
+    hover = hoverDog || hoverConure
       ? null
       : objects.find((o) => o.area === state.area && o.x === tile.x && o.y === tile.y) ||
         enemies.find((e) => e.area === state.area && e.x === tile.x && e.y === tile.y && e.deadUntil < gameNow()) ||
@@ -1334,6 +1363,7 @@
   canvas.addEventListener('pointerleave', () => {
     hover = null;
     hoverDog = null;
+    hoverConure = false;
     hoverPeer = null;
     hoverDoor = null;
   });
@@ -1665,6 +1695,18 @@
         ctx.fillText(d.name, x + 24, y + 48);
         ctx.textAlign = 'start';
       }
+    if (state.area === AREA_OVERWORLD) {
+      const bx = conure.x * T - cam.x,
+        by = conure.y * T - cam.y;
+      if (!(bx < -T || bx > cw || by < -T || by > ch)) {
+        EmberArt.conure(ctx, bx, by, now, now - conure.screechAt < 950);
+        ctx.fillStyle = '#f2dfad';
+        ctx.font = 'bold 9px DM Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(conure.name, bx + 24, by + 49);
+        ctx.textAlign = 'start';
+      }
+    }
     for (const e of enemies) {
       if (e.area !== state.area || e.deadUntil > worldNow) continue;
       const x = e.x * T - cam.x,
@@ -1761,6 +1803,20 @@
         y = hoverDog.y * T - cam.y,
         label = `Pet ${hoverDog.name}`;
       ctx.strokeStyle = '#f1d88d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
+      ctx.font = 'bold 12px DM Sans, sans-serif';
+      const width = ctx.measureText(label).width + 16;
+      ctx.fillStyle = '#14221eec';
+      ctx.fillRect(x + 24 - width / 2, y - 23, width, 20);
+      ctx.fillStyle = '#f6e6b7';
+      ctx.fillText(label, x + 32 - width / 2, y - 9);
+    }
+    if (hoverConure && !isTouch() && !speechBubbles.has('conure')) {
+      const x = conure.x * T - cam.x,
+        y = conure.y * T - cam.y,
+        label = `Scare ${conure.name}`;
+      ctx.strokeStyle = '#8fd67a';
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
       ctx.font = 'bold 12px DM Sans, sans-serif';
@@ -1994,8 +2050,12 @@
         continue;
       }
       const isDog = id.startsWith('dog:');
+      const isConure = id === 'conure';
       let gx, gy;
-      if (isDog) {
+      if (isConure) {
+        gx = conure.x;
+        gy = conure.y;
+      } else if (isDog) {
         const d = findDog(id.slice(4));
         if (!d) {
           speechBubbles.delete(id);
@@ -2013,7 +2073,7 @@
         gy = peer ? peer.visualY : visual.y;
       }
       const px = gx * T - cam.x + 24,
-        py = gy * T - (isDog ? 36 : 34);
+        py = gy * T - cam.y - (isConure ? 8 : isDog ? 36 : 34);
       if (px < -180 || px > cw + 180 || py < -50 || py > ch + 50) continue;
       ctx.font = '12px DM Sans, sans-serif';
       const maxTextWidth = 260,
@@ -2130,6 +2190,7 @@
         doTarget(now);
       } else if (target && dogs.includes(target) && distance(visual, target) <= 1.05) doTarget(now);
     }
+    if (state.area === AREA_OVERWORLD && now > conure.nextAt && distance(state, conure) <= 3) screechConure(false);
     checkBuildingEntry();
     if ((state.x !== lastSentX || state.y !== lastSentY) && now - lastSentAt > 90) {
       lastSentAt = now;
