@@ -39,7 +39,7 @@ const ITEM_KEYS = [
   'silver_bar',
   'cooked_fish',
 ];
-const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'silver', 'magic'];
+const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'silver', 'magic', 'gold'];
 const ITEM_NAMES = {
   wood: 'Oak log',
   ore: 'Iron ore',
@@ -84,13 +84,14 @@ const QUEST_RULES = {
   goblin: { need: 3, reward: 65 },
   silver: { need: 3, reward: 75 },
   magic: { need: 6, reward: 50 },
+  gold: { need: 2, reward: 80 },
 };
 const GATHER_RULES = {
   tree: { item: 'wood', skill: 'woodcutting', xp: 8, key: 'wood', text: 'Chopped an oak log.' },
   rock: { item: 'ore', skill: 'mining', xp: 10, key: 'ore', text: 'Mined iron ore.' },
   coal: { item: 'coal', skill: 'mining', xp: 14, key: null, text: 'Mined coal.' },
   silver: { item: 'silver', skill: 'mining', xp: 18, key: 'silver', text: 'Mined silver ore.' },
-  gold: { item: 'gold', skill: 'mining', xp: 24, key: null, text: 'Mined gold ore.' },
+  gold: { item: 'gold', skill: 'mining', xp: 24, key: 'gold', text: 'Mined gold ore.' },
   gem: { item: 'gem', skill: 'mining', xp: 30, key: null, text: 'Mined a gem.' },
   fish: { item: 'fish', skill: 'fishing', xp: 7, key: null, text: 'Caught a fresh fish.' },
 };
@@ -121,7 +122,7 @@ function defaultProgress() {
       cooked_fish: 0,
     },
     xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
-    progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0 },
+    progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0, gold: 0 },
     claimed: [],
     kills: 0,
     nodes: {},

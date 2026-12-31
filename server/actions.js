@@ -31,6 +31,8 @@ const {
   DOGS,
   DOG_BARKS,
   AREA_OVERWORLD,
+  AREA_MINE,
+  MINE_GATE,
   isArea,
   areaTileAllowed,
 } = require('../js/shared/world-state/index.js');
@@ -116,6 +118,17 @@ function handleMessage(p, m) {
     const areaChanged = area !== p.area;
     if ((now - p.lastMove < 60 && !areaChanged) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     if (!areaTileAllowed(area, Math.round(x), Math.round(y))) return;
+    const rx = Math.round(x),
+      ry = Math.round(y);
+    if (
+      area === AREA_MINE &&
+      ry === MINE_GATE.y &&
+      (rx === MINE_GATE.x || rx === MINE_GATE.x + 1) &&
+      !(p.progress && p.progress.claimed.includes(MINE_GATE.quest))
+    ) {
+      send(ws, { type: 'reject', message: 'The old mine gate is sealed.' });
+      return;
+    }
     p.lastMove = now;
     p.area = area;
     p.x = Math.round(x * 100) / 100;
@@ -174,6 +187,10 @@ function handleMessage(p, m) {
     if (now - p.lastAttack < 700) return;
     if ((e.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) || !inRange(p, e)) {
       send(ws, { type: 'reject', message: `Move closer to fight that ${ENEMY_TYPES[e.type].name.toLowerCase()}.` });
+      return;
+    }
+    if (e.type === 'warden' && !((p.area || AREA_OVERWORLD) === AREA_MINE && p.y > MINE_GATE.y)) {
+      send(ws, { type: 'reject', message: 'The Deep Warden waits beyond the sealed gate.' });
       return;
     }
     if (e.deadUntil > now) {
@@ -241,6 +258,10 @@ function handleMessage(p, m) {
     if (!spell.heal) {
       e = world.enemies.find((en) => en.id === String(m.target || ''));
       if (!e || e.deadUntil > now) return;
+      if (e.type === 'warden' && !((p.area || AREA_OVERWORLD) === AREA_MINE && p.y > MINE_GATE.y)) {
+        send(ws, { type: 'reject', message: 'The Deep Warden waits beyond the sealed gate.' });
+        return;
+      }
       if (
         (e.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) ||
         Math.abs(p.x - e.x) + Math.abs(p.y - e.y) > spell.range

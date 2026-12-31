@@ -28,6 +28,7 @@
     CAVE_ENTRY,
     CAVE_EXIT,
     OVERWORLD_EXIT,
+    MINE_GATE,
     areaTileAllowed,
   } = EmberWorldState;
 
@@ -128,9 +129,17 @@
     if (state.area === AREA_MINE && x === caveExit.x && y === caveExit.y) return caveExit;
     return null;
   };
+  // The old mine gate opens once the trader's quest The Sealed Deep is claimed.
+  const gateOpen = () => state.claimed.includes(MINE_GATE.quest);
+  const isGateTile = (x, y) =>
+    state.area === AREA_MINE &&
+    y === MINE_GATE.y &&
+    (x === MINE_GATE.x || x === MINE_GATE.x + 1);
+  const behindGate = () => state.area === AREA_MINE && state.y > MINE_GATE.y;
   const blocked = (x, y) => {
     if (!areaTileAllowed(state.area, x, y)) return true;
     if (state.area === AREA_OVERWORLD && (pond(x, y) || Boolean(buildingAtTile(x, y)))) return true;
+    if (isGateTile(x, y) && !gateOpen()) return true;
     return objects.some((o) => o.area === state.area && o.x === x && o.y === y && o.type !== 'fish');
   };
   const isObject = (o) => 'cool' in o;
@@ -1096,6 +1105,10 @@
   function attack(e, now) {
     const t = gameNow();
     if (e.deadUntil > t) return;
+    if (e.type === 'warden' && !behindGate()) {
+      toast('The Deep Warden waits beyond the sealed gate.');
+      return;
+    }
     if (now - actionTick < 750) return;
     actionTick = now;
     const damage = 14 + level(state.xp.combat) * 2 + weaponInfo[state.weapon].bonus;
@@ -1156,6 +1169,10 @@
       return;
     }
     let e = spell.heal ? null : chosen && chosen.deadUntil <= t ? chosen : nearestEnemy(spell.range);
+    if (!spell.heal && e && e.type === 'warden' && !behindGate()) {
+      toast('The Deep Warden waits beyond the sealed gate.');
+      return;
+    }
     if (!spell.heal && (!e || distance(state, e) > spell.range)) {
       toast(`${spell.name} reaches ${spell.range} tiles — move closer or aim at a creature.`);
       return;
@@ -1244,6 +1261,12 @@
       }
       return;
     }
+    if (state.area === AREA_MINE && isGateTile(tile.x, tile.y) && !gateOpen()) {
+      target = null;
+      path = route(state, { x: tile.x, y: MINE_GATE.y - 1 });
+      toast('The old mine gate is sealed. Finish The Sealed Deep for the trader to open it.');
+      return;
+    }
     const peer = peerAtTile(tile.x, tile.y);
     if (peer) {
       if (followingPlayerId === peer.id) stopFollowing(true);
@@ -1302,6 +1325,12 @@
       target = null;
       path = [];
       toast('Mend can only heal you.');
+      return;
+    }
+    if (target && target.type === 'warden' && !gateOpen()) {
+      target = null;
+      path = route(state, { x: MINE_GATE.x, y: MINE_GATE.y - 1 });
+      toast('The Deep Warden waits beyond the sealed gate. Finish The Sealed Deep to open it.');
       return;
     }
     const reach = spellReach(target);
@@ -1443,7 +1472,11 @@
         state.claimed.push(q.id);
         state.coins += q.reward;
         worldAction('reward', `+${q.reward} coins`);
-        toast(`Quest complete! +${q.reward} coins`);
+        toast(
+          q.id === MINE_GATE.quest
+            ? `Quest complete! The trader unlocks the old mine gate. +${q.reward} coins`
+            : `Quest complete! +${q.reward} coins`,
+        );
         updateUI();
       }
     } else if (b.dataset.arm) {
@@ -1653,6 +1686,10 @@
         ey = (CAVE_EXIT.y - 2) * T - cam.y;
       if (ex > -120 && ex < cw + 20 && ey > -160 && ey < ch + 20)
         EmberArt.caveExit(ctx, ex, ey, now, hoverDoor === caveExit);
+      const gx = MINE_GATE.x * T - cam.x,
+        gy = MINE_GATE.y * T - cam.y;
+      if (gx > -2 * T && gx < cw + T && gy > -T && gy < ch + T)
+        EmberArt.mineGate(ctx, gx, gy, gateOpen(), now);
     }
     for (const o of objects) {
       if (o.area !== state.area || o.type === 'trader') continue;

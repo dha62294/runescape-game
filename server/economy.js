@@ -205,7 +205,12 @@ function handleEconomyAction(p, m) {
     }
     p.progress.claimed.push(id);
     p.progress.coins += rule.reward;
-    sendProgress(p, { notice: `Quest complete! +${rule.reward} coins` });
+    sendProgress(p, {
+      notice:
+        id === 'gold'
+          ? `Quest complete! The trader unlocks the old mine gate. +${rule.reward} coins`
+          : `Quest complete! +${rule.reward} coins`,
+    });
     queueProgressSave(p);
     broadcast({
       type: 'action',

@@ -117,6 +117,14 @@ window.EmberGameData = (() => {
     },
     { id: 'silver', icon: '⛏️', title: 'Deep Down', desc: 'Mine 3 silver ore in the Deep Mine.', need: 3, reward: 75 },
     { id: 'magic', icon: '✨', title: 'Arcane Awakening', desc: 'Cast 6 spells with your magic.', need: 6, reward: 50 },
+    {
+      id: 'gold',
+      icon: '🗝️',
+      title: 'The Sealed Deep',
+      desc: 'The trader asks for 2 gold ore from the Deep Mine. In return he will open the old gate to the Deep Warden.',
+      need: 2,
+      reward: 80,
+    },
   ];
 
   // ── Game state model ────────────────────────────────────────────────────────
@@ -145,7 +153,7 @@ window.EmberGameData = (() => {
       cooked_fish: 0,
     },
     xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
-    progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0 },
+    progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0, gold: 0 },
     claimed: [],
     kills: 0,
     nodes: {},

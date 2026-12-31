@@ -17,6 +17,9 @@
   const CAVE_ENTRY = { x: MINE_START_X + 1, y: 13 };
   const CAVE_EXIT = { x: MINE_START_X, y: 13 };
   const OVERWORLD_EXIT = { x: MINE_START_X - 2, y: 13 };
+  // Sealed gate to the Deep Warden's chamber in the Deep Mine.
+  // Two blocked tiles at y = 23; the corridor to the boss room lies below them.
+  const MINE_GATE = { x: 45, y: 23, quest: 'gold' };
 
   function areaForX(x) {
     return Number(x) >= MINE_START_X ? AREA_MINE : AREA_OVERWORLD;
@@ -87,7 +90,7 @@
   ];
   const GEM = [
     [45, 4],
-    [47, 24],
+    [43, 26],
     [51, 16],
     [41, 22],
   ];
@@ -155,6 +158,7 @@
     spider: { name: 'Cave spider', hp: 40, respawn: 9000, coins: 8, hit: 8, xp: 15 },
     beetle: { name: 'Rock beetle', hp: 55, respawn: 10000, coins: 11, hit: 10, xp: 20 },
     ghost: { name: 'Mine ghost', hp: 75, respawn: 14000, coins: 18, hit: 13, xp: 26 },
+    warden: { name: 'Deep Warden', hp: 280, respawn: 90000, coins: 120, hit: 16, xp: 90, boss: true },
   };
   const ENEMY_SPAWNS = [
     ...SLIMES.map(([x, y]) => ({ type: 'slime', x, y })),
@@ -164,6 +168,7 @@
     ...SPIDERS.map(([x, y]) => ({ type: 'spider', x, y })),
     ...BEETLES.map(([x, y]) => ({ type: 'beetle', x, y })),
     ...GHOSTS.map(([x, y]) => ({ type: 'ghost', x, y })),
+    { type: 'warden', x: 45, y: 26 },
   ].map((spawn) => ({ ...spawn, area: areaForX(spawn.x) }));
 
   function mineWall(x, y) {
@@ -171,7 +176,9 @@
     if (x >= 37 && x <= 39 && y >= 12 && y <= 14) return false;
     if (x >= 40 && x <= 51 && y >= 5 && y <= 23) return false;
     if (x >= 43 && x <= 48 && y >= 3 && y <= 4) return false;
-    if (x >= 43 && x <= 48 && y >= 24 && y <= 25) return false;
+    // Deep Warden's chamber below the sealed gate.
+    if (x >= 43 && x <= 48 && y >= 25 && y <= 26) return false;
+    if ((x === MINE_GATE.x || x === MINE_GATE.x + 1) && y === MINE_GATE.y + 1) return false;
     return true;
   }
 
@@ -219,6 +226,7 @@
     CAVE_ENTRY,
     CAVE_EXIT,
     OVERWORLD_EXIT,
+    MINE_GATE,
     areaForX,
     isArea,
     areaTileAllowed,

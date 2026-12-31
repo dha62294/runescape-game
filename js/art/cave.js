@@ -141,5 +141,115 @@
     drawArch(c, x, y, now, 'exit', hovered);
   }
 
-  Object.assign(Art, { caveEntrance, caveExit });
+  // Iron gate across two tiles at the mouth of the Deep Warden's chamber.
+  function mineGate(c, x, y, open, now) {
+    const w = 96,
+      pulse = 0.6 + Math.sin(now / 380) * 0.25;
+    ellipse(c, x + 48, y + 47, 46, 8, '#0a0f10aa');
+    c.fillStyle = open ? '#12201f' : '#0b1112';
+    c.fillRect(x + 10, y - 8, w - 20, 54);
+    if (open) {
+      const glow = c.createLinearGradient(x + 10, y + 4, x + 10, y + 46);
+      glow.addColorStop(0, `rgba(255,176,96,${0.04 + pulse * 0.06})`);
+      glow.addColorStop(1, `rgba(255,150,80,${0.2 + pulse * 0.1})`);
+      c.fillStyle = glow;
+      c.fillRect(x + 10, y - 8, w - 20, 54);
+    }
+    // Stone pillars and lintel.
+    c.fillStyle = '#4b5558';
+    c.fillRect(x - 4, y - 16, 14, 64);
+    c.fillRect(x + w - 10, y - 16, 14, 64);
+    c.fillStyle = '#687577';
+    c.fillRect(x - 6, y - 22, w + 12, 16);
+    c.fillStyle = '#7d8a89';
+    c.fillRect(x - 2, y - 20, w + 4, 4);
+    // Carved keystone lock sigil.
+    c.fillStyle = '#8f8470';
+    c.fillRect(x + 38, y - 24, 20, 18);
+    c.fillStyle = open ? '#7fe6c8' : '#e2a15a';
+    c.beginPath();
+    c.arc(x + 48, y - 15, 4, 0, 7);
+    c.fill();
+    if (open) {
+      // Raised portcullis teeth under the lintel.
+      c.strokeStyle = '#2f3538';
+      c.lineWidth = 3;
+      for (let i = 0; i < 7; i++) {
+        const bx = x + 16 + i * 11;
+        c.beginPath();
+        c.moveTo(bx, y - 8);
+        c.lineTo(bx, y + 1);
+        c.stroke();
+      }
+      c.strokeStyle = '#454e52';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(x + 12, y + 1);
+      c.lineTo(x + w - 12, y + 1);
+      c.stroke();
+      c.fillStyle = '#454e52';
+      for (let i = 0; i < 7; i++) {
+        const bx = x + 16 + i * 11;
+        c.beginPath();
+        c.moveTo(bx - 2.5, y + 1);
+        c.lineTo(bx, y + 6);
+        c.lineTo(bx + 2.5, y + 1);
+        c.closePath();
+        c.fill();
+      }
+    } else {
+      // Lowered iron bars.
+      for (let i = 0; i < 7; i++) {
+        const bx = x + 16 + i * 11;
+        c.strokeStyle = '#31383c';
+        c.lineWidth = 3.4;
+        c.beginPath();
+        c.moveTo(bx, y - 8);
+        c.lineTo(bx, y + 44);
+        c.stroke();
+        c.strokeStyle = '#4c565b';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(bx - 0.8, y - 7);
+        c.lineTo(bx - 0.8, y + 43);
+        c.stroke();
+      }
+      c.strokeStyle = '#3d454a';
+      c.lineWidth = 3;
+      for (const by of [y + 6, y + 22, y + 38]) {
+        c.beginPath();
+        c.moveTo(x + 11, by);
+        c.lineTo(x + w - 11, by);
+        c.stroke();
+      }
+      // Big brass padlock.
+      c.strokeStyle = '#c9b077';
+      c.lineWidth = 3.4;
+      c.beginPath();
+      c.arc(x + 48, y + 19, 7, Math.PI, 0);
+      c.stroke();
+      c.fillStyle = '#d9c184';
+      c.fillRect(x + 38, y + 18, 20, 16);
+      c.strokeStyle = 'rgba(10,14,16,.7)';
+      c.lineWidth = 1.4;
+      c.strokeRect(x + 38, y + 18, 20, 16);
+      c.fillStyle = '#8a7444';
+      c.fillRect(x + 46, y + 23, 4, 7);
+    }
+    // Small sign above the lintel.
+    c.font = 'bold 9px Georgia';
+    c.textAlign = 'center';
+    const label = open ? 'WARDEN GATE' : 'SEALED',
+      tw = Math.max(52, c.measureText(label).width + 14);
+    c.fillStyle = '#2c3a35';
+    c.fillRect(x + 48 - tw / 2, y - 44, tw, 17);
+    c.strokeStyle = open ? '#8fe7cf' : '#c59c5c';
+    c.lineWidth = 1;
+    c.strokeRect(x + 48 - tw / 2 + 0.5, y - 43.5, tw - 1, 16);
+    c.fillStyle = open ? '#bdf4e2' : '#f0d9a8';
+    c.fillText(label, x + 48, y - 32);
+    c.textAlign = 'start';
+  }
+
+  Object.assign(Art, { caveEntrance, caveExit, mineGate });
 })((window.EmberArt = window.EmberArt || {}), window.EmberArtCore);
