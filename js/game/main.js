@@ -1749,7 +1749,7 @@
       const x = e.x * T - cam.x,
         y = e.y * T - cam.y;
       if (x > -T && x < cw && y > -T && y < ch) {
-        EmberArt.monster(ctx, x, y, e, now);
+        EmberArt.monster(ctx, x, y, e, worldNow);
         ctx.fillStyle = '#e9d9b0';
         ctx.font = 'bold 9px DM Sans, sans-serif';
         ctx.textAlign = 'center';
@@ -2316,6 +2316,7 @@
     e.deadUntil = m.deadUntil || 0;
     const self = m.by === EmberWorld.selfId,
       cfg = ENEMY_TYPES[e.type] || ENEMY_TYPES.slime;
+    if (m.by) e.hitAt = m.t;
     if (m.spell) {
       if (self) {
         if (serverOwnsProgress()) {

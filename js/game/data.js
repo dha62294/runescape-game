@@ -16,6 +16,7 @@ window.EmberGameData = (() => {
     AREA_OVERWORLD,
     AREA_MINE,
     CAVE_ENTRY,
+    MINE_GATE,
     isArea,
     areaForX,
     areaTileAllowed,
@@ -184,6 +185,7 @@ window.EmberGameData = (() => {
       hairColor: HAIR_COLORS[s.hairColor] ? s.hairColor : 'brown',
       beardStyle: BEARD_STYLES[s.beardStyle] ? s.beardStyle : 'none',
       spell: SPELLS[s.spell] ? s.spell : 'firebolt',
+      claimed: Array.isArray(s.claimed) ? [...new Set(s.claimed.filter((id) => quests.some((q) => q.id === id)))] : [],
       savedAt: Number(s.savedAt) || 0,
     };
     if (!next.armors.includes(next.armor)) next.armors.push(next.armor);
@@ -198,7 +200,14 @@ window.EmberGameData = (() => {
       y = Number(s.y);
     let area = isArea(s.area) ? s.area : areaForX(Number.isFinite(x) ? Math.round(x) : 9);
     if (area === AREA_MINE) {
-      if (!Number.isFinite(x) || !Number.isFinite(y) || !areaTileAllowed(area, Math.round(x), Math.round(y))) {
+      const ty = Number.isFinite(y) ? Math.round(y) : -1;
+      const behindLockedGate = ty > MINE_GATE.y && !next.claimed.includes(MINE_GATE.quest);
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !areaTileAllowed(area, Math.round(x), ty) ||
+        behindLockedGate
+      ) {
         next.x = CAVE_ENTRY.x;
         next.y = CAVE_ENTRY.y;
       } else {

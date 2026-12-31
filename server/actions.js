@@ -120,11 +120,11 @@ function handleMessage(p, m) {
     if (!areaTileAllowed(area, Math.round(x), Math.round(y))) return;
     const rx = Math.round(x),
       ry = Math.round(y);
+    const gateLocked =
+      area === AREA_MINE && !(p.progress && p.progress.claimed.includes(MINE_GATE.quest));
     if (
-      area === AREA_MINE &&
-      ry === MINE_GATE.y &&
-      (rx === MINE_GATE.x || rx === MINE_GATE.x + 1) &&
-      !(p.progress && p.progress.claimed.includes(MINE_GATE.quest))
+      gateLocked &&
+      (ry > MINE_GATE.y || (ry === MINE_GATE.y && (rx === MINE_GATE.x || rx === MINE_GATE.x + 1)))
     ) {
       send(ws, { type: 'reject', message: 'The old mine gate is sealed.' });
       return;

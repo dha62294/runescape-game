@@ -16,6 +16,7 @@ const {
   AREA_OVERWORLD,
   AREA_MINE,
   CAVE_ENTRY,
+  MINE_GATE,
   isArea,
   areaForX,
   areaTileAllowed,
@@ -152,11 +153,15 @@ function sanitizeProgress(raw) {
     y = Number(s.y),
     hp = Number(s.hp),
     mp = Number(s.mp);
+  const claimed = Array.isArray(s.claimed)
+    ? [...new Set(s.claimed.filter((id) => hasKey(QUEST_RULES, id)))]
+    : [];
   let rx = Number.isFinite(x) ? Math.round(x) : base.x;
   let ry = Number.isFinite(y) ? Math.round(y) : base.y;
   let area = isArea(s.area) ? s.area : areaForX(rx);
   if (area === AREA_MINE) {
-    if (!areaTileAllowed(AREA_MINE, rx, ry)) {
+    const behindLockedGate = ry > MINE_GATE.y && !claimed.includes(MINE_GATE.quest);
+    if (!areaTileAllowed(AREA_MINE, rx, ry) || behindLockedGate) {
       rx = CAVE_ENTRY.x;
       ry = CAVE_ENTRY.y;
     }
@@ -179,7 +184,7 @@ function sanitizeProgress(raw) {
   base.hp = Number.isFinite(hp) ? Math.max(1, Math.min(maxHp, Math.round(hp))) : maxHp;
   base.mp = Number.isFinite(mp) ? Math.max(0, Math.min(maxMp, Math.round(mp))) : maxMp;
   for (const key of PROGRESS_KEYS) base.progress[key] = safeCount(s.progress?.[key], 0);
-  base.claimed = Array.isArray(s.claimed) ? [...new Set(s.claimed.filter((id) => hasKey(QUEST_RULES, id)))] : [];
+  base.claimed = claimed;
   const weapons = Array.isArray(s.weapons) ? s.weapons.filter((id) => hasKey(WEAPON_STATS, id)) : [];
   base.weapons = [...new Set(['training', ...weapons])];
   const armors = Array.isArray(s.armors) ? s.armors.filter((id) => hasKey(ARMORS, id)) : [];
