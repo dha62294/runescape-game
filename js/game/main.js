@@ -636,7 +636,7 @@
     const c = cv.getContext('2d');
     c.clearRect(0, 0, cv.width, cv.height);
     c.save();
-    c.setTransform(2.5, 0, 0, 2.5, 0, 0);
+    c.setTransform(1.9, 0, 0, 1.9, 12, 25);
     EmberArt.person(c, 4, 3, false, Date.now(), {
       preview: true,
       hairStyle: state.hairStyle,
@@ -750,7 +750,7 @@
     const c = cv.getContext('2d');
     c.clearRect(0, 0, cv.width, cv.height);
     c.save();
-    c.setTransform(3.35, 0, 0, 3.35, 0, 0);
+    c.setTransform(2.6, 0, 0, 2.6, 17, 40);
     EmberArt.person(c, 4, 3, false, Date.now(), {
       preview: true,
       hairStyle: state.hairStyle,

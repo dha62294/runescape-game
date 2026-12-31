@@ -126,8 +126,8 @@
           card.append(cv, label, sub);
           grid.append(card);
           const c = cv.getContext('2d');
-          const scale = 3;
-          c.setTransform(scale, 0, 0, scale, 20, 14);
+          const scale = 2.6;
+          c.setTransform(scale, 0, 0, scale, 9, 34);
           EmberArt.person(c, 4, 3, !!look.trader, look.moving ? 2500 : 1000, Object.assign({ preview: !look.moving }, look));
         }
       })();
