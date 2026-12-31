@@ -92,6 +92,33 @@
     lastMana = Date.now(),
     lastSave = Date.now();
   const visual = { x: state.x, y: state.y };
+  // Walk glide: the hero moves in a straight line from tile to tile at a steady speed.
+  let glide = { fromX: state.x, fromY: state.y, toX: state.x, toY: state.y, start: 0, dur: 1 };
+  function snapVisual() {
+    visual.x = state.x;
+    visual.y = state.y;
+    glide = { fromX: state.x, fromY: state.y, toX: state.x, toY: state.y, start: 0, dur: 1 };
+  }
+  // Start a new glide from where the hero is drawn now, so the motion never jumps.
+  function glideTo(now) {
+    const dist = Math.max(1, Math.hypot(state.x - visual.x, state.y - visual.y));
+    glide = { fromX: visual.x, fromY: visual.y, toX: state.x, toY: state.y, start: now, dur: MOVE_STEP_MS * dist };
+  }
+  function updateVisual(now) {
+    if (reducedMotion.matches) {
+      visual.x = state.x;
+      visual.y = state.y;
+      return;
+    }
+    const t = Math.min(1, Math.max(0, (now - glide.start) / glide.dur));
+    if (t >= 1) {
+      visual.x = glide.toX;
+      visual.y = glide.toY;
+    } else {
+      visual.x = glide.fromX + (glide.toX - glide.fromX) * t;
+      visual.y = glide.fromY + (glide.toY - glide.fromY) * t;
+    }
+  }
   const effects = [];
   const peerActions = new Map();
   const speechBubbles = new Map();
@@ -359,8 +386,7 @@
       const localAt = Number(state.savedAt) || 0;
       if (data.save && (preferRemote || remoteAt >= localAt)) {
         state = hydrateState(data.save);
-        visual.x = state.x;
-        visual.y = state.y;
+        snapVisual();
         target = null;
         path = [];
         stopFollowing();
@@ -421,16 +447,14 @@
     if (cached) {
       try {
         state = hydrateState(JSON.parse(cached));
-        visual.x = state.x;
-        visual.y = state.y;
+        snapVisual();
         target = null;
         path = [];
         stopFollowing();
       } catch {}
     } else {
       state = initial();
-      visual.x = state.x;
-      visual.y = state.y;
+      snapVisual();
       target = null;
       path = [];
       stopFollowing();
@@ -466,8 +490,7 @@
           if (cached) {
             try {
               state = hydrateState(JSON.parse(cached));
-              visual.x = state.x;
-              visual.y = state.y;
+              snapVisual();
             } catch {}
           }
           localStorage.setItem('embervale.playerName', currentAccount.username);
@@ -596,8 +619,7 @@
     cloudReady = true;
     cloudAvailable = true;
     if (m.initial || m.teleport || m.reset) {
-      visual.x = state.x;
-      visual.y = state.y;
+      snapVisual();
       target = null;
       path = [];
       stopFollowing();
@@ -1549,8 +1571,7 @@
         return;
       }
       state = initial();
-      visual.x = state.x;
-      visual.y = state.y;
+      snapVisual();
       effects.length = 0;
       localStorage.removeItem(localSaveKey());
       updateUI();
@@ -2192,11 +2213,8 @@
       return;
     }
     const now = Date.now();
-    const dt = Math.min(60, now - previousFrame);
     previousFrame = now;
-    const easing = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 75);
-    visual.x += (state.x - visual.x) * easing;
-    visual.y += (state.y - visual.y) * easing;
+    updateVisual(now);
     refreshFollowPath();
     if (now - last >= MOVE_STEP_MS) {
       const k = (...v) => v.some((x) => keys.has(x));
@@ -2204,6 +2222,8 @@
         dy = (k('s', 'arrowdown') ? 1 : 0) - (k('w', 'arrowup') ? 1 : 0);
       if (dx || dy) {
         if (followingPlayerId) stopFollowing(true);
+        const fromX = state.x,
+          fromY = state.y;
         if (!blocked(state.x + dx, state.y + dy)) {
           state.x += dx;
           state.y += dy;
@@ -2213,11 +2233,13 @@
         } else if (dx && dy && !blocked(state.x, state.y + dy)) {
           state.y += dy;
         }
+        if (state.x !== fromX || state.y !== fromY) glideTo(now);
         last = now;
       } else if (path.length) {
         const next = path.shift();
         state.x = next.x;
         state.y = next.y;
+        glideTo(now);
         last = now;
         save();
         if (!path.length && target) {
@@ -2227,6 +2249,7 @@
         doTarget(now);
       } else if (target && dogs.includes(target) && distance(visual, target) <= 1.05) doTarget(now);
     }
+    updateVisual(now);
     if (state.area === AREA_OVERWORLD && now > conure.nextAt && distance(state, conure) <= 3) screechConure(false);
     checkBuildingEntry();
     if ((state.x !== lastSentX || state.y !== lastSentY) && now - lastSentAt > 90) {
