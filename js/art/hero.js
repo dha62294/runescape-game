@@ -1055,7 +1055,7 @@
     const model = getModel(trader, armorKey, style, hairHex, beard);
     const faces = model.faces;
 
-    const phase = now / 105;
+    const phase = now / 155;
     const wv = pose.moving && !trader ? Math.sin(phase) : 0;
     const active =
       !trader &&

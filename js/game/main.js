@@ -98,6 +98,8 @@
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const isTouch = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches || (window.innerWidth || 0) <= 560);
   const mapZoom = () => (isTouch() ? 0.72 : 1);
+  // Time to walk one tile, close to the Old School RuneScape walking pace.
+  const MOVE_STEP_MS = 500;
   function burst(kind, x, y, label = '', showAction = true) {
     effects.push({ kind, x, y, label, at: Date.now(), life: kind === 'combat' ? 660 : 900 });
     if (effects.length > 45) effects.shift();
@@ -2095,11 +2097,11 @@
     const now = Date.now();
     const dt = Math.min(60, now - previousFrame);
     previousFrame = now;
-    const easing = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 55);
+    const easing = reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 115);
     visual.x += (state.x - visual.x) * easing;
     visual.y += (state.y - visual.y) * easing;
     refreshFollowPath();
-    if (now - last > 90) {
+    if (now - last >= MOVE_STEP_MS) {
       const k = (...v) => v.some((x) => keys.has(x));
       let dx = (k('d', 'arrowright') ? 1 : 0) - (k('a', 'arrowleft') ? 1 : 0),
         dy = (k('s', 'arrowdown') ? 1 : 0) - (k('w', 'arrowup') ? 1 : 0);
