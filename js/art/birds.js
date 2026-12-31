@@ -1,6 +1,6 @@
 /*
- * Embervale green cheek conure artwork.
- * Draws Mango, the village conure. Load after core.js. Attaches EmberArt.conure.
+ * Embervale turquoise green cheek conure artwork.
+ * Draws Rio, the village conure. Load after core.js. Attaches EmberArt.conure.
  */
 (function (Art, Core) {
   'use strict';
@@ -46,11 +46,11 @@
       c.stroke();
     }
 
-    // Green body.
-    ellipse(c, bx, by - 12.5, 9.2, 10.5, '#4f9a44');
+    // Turquoise body.
+    ellipse(c, bx, by - 12.5, 9.2, 10.5, '#2ea6a0');
 
-    // Olive scalloped chest.
-    c.fillStyle = '#7f9a62';
+    // Pale turquoise scalloped chest.
+    c.fillStyle = '#8ad4cc';
     for (const [sx, sy, r] of [
       [-5.2, -13.5, 2.4],
       [-1.4, -14.4, 2.4],
@@ -65,13 +65,13 @@
 
     // Maroon belly patch.
     ellipse(c, bx - 1.4, by - 8.2, 5.6, 6.2, '#8e3440');
-    ellipse(c, bx - 0.6, by - 4.4, 6.2, 3.2, '#4f9a44');
+    ellipse(c, bx - 0.6, by - 4.4, 6.2, 3.2, '#2ea6a0');
 
     // Folded wing that lifts and flaps while screeching.
     c.save();
     c.translate(bx + 4.5, by - 17.5);
     c.rotate(angry ? -1.15 + Math.sin(now / 38) * 0.55 : 0.12);
-    c.fillStyle = '#418a3f';
+    c.fillStyle = '#238e89';
     c.beginPath();
     c.moveTo(-1.5, -1);
     c.quadraticCurveTo(7, 0.5, 8.5, 8);
@@ -79,14 +79,14 @@
     c.quadraticCurveTo(1.5, 8, -1.8, 2.5);
     c.closePath();
     c.fill();
-    c.fillStyle = '#3f6ea8';
+    c.fillStyle = '#3468ad';
     c.beginPath();
     c.moveTo(6.6, 8.6);
     c.quadraticCurveTo(8.2, 11.5, 6.2, 12.5);
     c.quadraticCurveTo(3.2, 9.6, 1.8, 6.4);
     c.closePath();
     c.fill();
-    c.strokeStyle = '#2f6a33';
+    c.strokeStyle = '#1a6a67';
     c.lineWidth = 0.8;
     c.beginPath();
     c.moveTo(0.4, 1.2);
@@ -94,16 +94,16 @@
     c.stroke();
     c.restore();
 
-    // Green neck ruff and grey-brown head.
-    ellipse(c, bx - 2.2, by - 20.2, 7.2, 5.2, '#4f9a44');
-    ellipse(c, bx - 2.6, by - 24, 6.6, 6.3, '#6f6258');
-    c.fillStyle = '#4e443d';
+    // Turquoise neck ruff and dark slate head.
+    ellipse(c, bx - 2.2, by - 20.2, 7.2, 5.2, '#2ea6a0');
+    ellipse(c, bx - 2.6, by - 24, 6.6, 6.3, '#4c5255');
+    c.fillStyle = '#353a3d';
     c.beginPath();
     c.ellipse(bx - 2.4, by - 27.9, 5.4, 2.8, 0, Math.PI, Math.PI * 2);
     c.fill();
 
-    // Olive ear patch.
-    ellipse(c, bx + 0.4, by - 22.6, 2.4, 2.0, '#7d8f52');
+    // Pale turquoise ear patch.
+    ellipse(c, bx + 0.4, by - 22.6, 2.4, 2.0, '#63c2ba');
 
     // White eye ring with dark pupil.
     c.fillStyle = '#f2efe4';

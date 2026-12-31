@@ -153,7 +153,7 @@
   for (const e of seedWorld.enemies) enemies.push({ ...e });
   const dogs = EmberWorldState.DOGS.map((d) => ({ ...d, area: AREA_OVERWORLD }));
   const findDog = (id) => dogs.find((d) => d.id === id);
-  // Mango the green cheek conure: hops by the road and screeches when you come close or click it.
+  // Rio the turquoise green cheek conure: hops by the road and screeches when you come close or click it.
   const conure = { ...EmberWorldState.CONURE, area: AREA_OVERWORLD, screechAt: 0, nextAt: Date.now() + 900 };
   function screechConure(self) {
     const now = Date.now();

@@ -159,8 +159,8 @@
     china: ['Ruff!', 'Woof woof!'],
     ripley: ['Grr... woof!', 'Ruff!'],
   };
-  // Green cheek conure that lives beside the village road.
-  const CONURE = { id: 'mango', name: 'Mango', x: 10, y: 14 };
+  // Rio, the turquoise green cheek conure that lives beside the village road.
+  const CONURE = { id: 'rio', name: 'Rio', x: 10, y: 14 };
   const CONURE_SCREECHES = ['SKREEE!', 'SKREEEECH!', 'SQUAWK! SKREEE!', 'KREE-KREE-KREE!'];
 
   return {
