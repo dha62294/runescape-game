@@ -93,11 +93,11 @@
       },
     },
     steel: {
-      torso: '#b9ccdd',
-      sleeve: '#a3b8cd',
-      pants: '#9bb0c5',
-      boot: '#7e94aa',
-      bootTop: '#97acc1',
+      torso: '#c3d5e5',
+      sleeve: '#94abc2',
+      pants: '#7c93ab',
+      boot: '#5e7389',
+      bootTop: '#8ea4ba',
       trim: '#d8bd76',
       ember: '#6fa7dd',
       leather: '#4b3624',
@@ -133,8 +133,10 @@
       },
     },
   };
-  const SKIN = '#d7a077';
-  const SKIN_DARK = '#ba8460';
+  const SKIN = '#dca57d';
+  const SKIN_DARK = '#c28e68';
+  // Head, hair, and beard meshes are lifted so the neck shows above the collar.
+  const HEAD_LIFT = 0.9;
 
   /*
    * Low-poly mesh helpers. Every face stores:
@@ -219,15 +221,15 @@
     addLoft(
       faces,
       [
-        { y: 21.6, rx: 7.4, rz: 4.85, e: 0.78 },
-        { y: 22.8, rx: 7.2, rz: 4.65, e: 0.78 },
-        { y: 25.2, rx: 7.9, rz: 5.0, e: 0.78 },
-        { y: 27.6, rx: 6.5, rz: 4.3, e: 0.78 },
-        { y: 30.6, rx: 7.7, rz: 4.95, e: 0.75 },
-        { y: 34.2, rx: 9.4, rz: 5.5, e: 0.75 },
-        { y: 37.4, rx: 10.5, rz: 5.2, e: 0.75 },
-        { y: 39.2, rx: 9.2, rz: 4.4, e: 0.8 },
-        { y: 40.2, rx: 3.7, rz: 3.05, e: 0.9 },
+        { y: 21.6, rx: 7.2, rz: 4.75, e: 0.82 },
+        { y: 22.8, rx: 7.0, rz: 4.55, e: 0.82 },
+        { y: 25.2, rx: 7.6, rz: 4.9, e: 0.82 },
+        { y: 27.6, rx: 6.25, rz: 4.2, e: 0.82 },
+        { y: 30.6, rx: 7.5, rz: 4.9, e: 0.8 },
+        { y: 34.2, rx: 8.6, rz: 5.3, e: 0.8 },
+        { y: 37.4, rx: 9.2, rz: 5.0, e: 0.8 },
+        { y: 39.2, rx: 7.9, rz: 4.15, e: 0.86 },
+        { y: 40.2, rx: 3.5, rz: 2.95, e: 0.92 },
       ],
       12,
       { col: look.torso, m: bodyM, sh: bodySh, part: 'torso' },
@@ -248,8 +250,8 @@
     addLoft(
       faces,
       [
-        { y: 25.7, rx: 8.16, rz: 5.16, e: 0.78 },
-        { y: 27.3, rx: 6.86, rz: 4.5, e: 0.78 },
+        { y: 25.7, rx: 7.85, rz: 5.05, e: 0.82 },
+        { y: 27.3, rx: 6.55, rz: 4.4, e: 0.82 },
       ],
       12,
       { col: isMetal ? look.trim : look.leather, m: isMetal ? trimM : 0.12, sh: 12, part: 'torso' },
@@ -273,10 +275,10 @@
       addLoft(
         faces,
         [
-          { y: 38.9, rx: 3.05, rz: 3.05, cx: s * 10.3, e: 0.9 },
-          { y: 36.0, rx: 3.05, rz: 3.05, cx: s * 10.75, cz: 0.1, e: 0.9 },
-          { y: 32.4, rx: 2.72, rz: 2.72, cx: s * 11.05, cz: 0.25, e: 0.9 },
-          { y: 29.3, rx: 2.58, rz: 2.58, cx: s * 11.2, cz: 0.4, e: 0.9 },
+          { y: 37.4, rx: 2.85, rz: 2.85, cx: s * 9.3, cz: 0.05, e: 0.92 },
+          { y: 35.6, rx: 2.95, rz: 2.95, cx: s * 9.95, cz: 0.1, e: 0.9 },
+          { y: 32.4, rx: 2.7, rz: 2.7, cx: s * 10.65, cz: 0.25, e: 0.9 },
+          { y: 29.3, rx: 2.55, rz: 2.55, cx: s * 10.85, cz: 0.4, e: 0.9 },
         ],
         8,
         { col: look.sleeve, m: isMetal ? bodyM : 0.05, sh: bodySh, part },
@@ -285,8 +287,8 @@
       addLoft(
         faces,
         [
-          { y: 28.8, rx: 2.68, rz: 2.68, cx: s * 11.22, cz: 0.45, e: 0.9 },
-          { y: 29.6, rx: 2.74, rz: 2.74, cx: s * 11.18, cz: 0.42, e: 0.9 },
+          { y: 28.8, rx: 2.68, rz: 2.68, cx: s * 10.87, cz: 0.45, e: 0.9 },
+          { y: 29.6, rx: 2.74, rz: 2.74, cx: s * 10.83, cz: 0.42, e: 0.9 },
         ],
         8,
         { col: look.trim, m: trimM, sh: 12, part },
@@ -295,15 +297,15 @@
       addLoft(
         faces,
         [
-          { y: 29.2, rx: 2.45, rz: 2.45, cx: s * 11.22, cz: 0.45, e: 0.92 },
-          { y: 25.4, rx: 2.32, rz: 2.32, cx: s * 11.45, cz: 0.9, e: 0.92 },
-          { y: 22.0, rx: 2.02, rz: 2.02, cx: s * 11.72, cz: 1.35, e: 0.92 },
+          { y: 29.2, rx: 2.45, rz: 2.45, cx: s * 10.87, cz: 0.45, e: 0.92 },
+          { y: 25.4, rx: 2.32, rz: 2.32, cx: s * 11.12, cz: 0.9, e: 0.92 },
+          { y: 22.0, rx: 2.02, rz: 2.02, cx: s * 11.42, cz: 1.35, e: 0.92 },
         ],
         8,
         { col: isMetal ? look.sleeve : SKIN, m: isMetal ? bodyM : skinM, sh: isMetal ? bodySh : 6, part },
       );
       // Hand.
-      addBall(faces, s * 11.95, 20.5, 1.7, 2.08, 2.45, 2.08, {
+      addBall(faces, s * 11.65, 20.5, 1.7, 2.08, 2.45, 2.08, {
         col: isMetal ? look.sleeve : SKIN,
         m: isMetal ? bodyM : skinM,
         sh: isMetal ? bodySh : 6,
@@ -312,7 +314,7 @@
         part,
       });
       // Thumb.
-      addBall(faces, s * 10.45, 21.1, 2.5, 0.82, 1.1, 0.9, {
+      addBall(faces, s * 10.15, 21.1, 2.5, 0.82, 1.1, 0.9, {
         col: isMetal ? look.sleeve : SKIN,
         m: isMetal ? bodyM : skinM,
         sh: isMetal ? bodySh : 6,
@@ -355,6 +357,17 @@
         segs: 8,
         part: shin,
       });
+      // Knee plates on metal armour.
+      if (isMetal) {
+        addBall(faces, s * 4.25, 12.9, 1.85, 2.45, 1.95, 1.55, {
+          col: look.bootTop,
+          m: 0.7,
+          sh: 18,
+          rings: 4,
+          segs: 8,
+          part: shin,
+        });
+      }
       // Boot.
       addLoft(
         faces,
@@ -383,10 +396,10 @@
     // Pauldrons on plate armour.
     if (isMetal) {
       for (const s of [-1, 1]) {
-        addBall(faces, s * 10.95, 39.0, 0.1, 3.55, 2.5, 3.8, {
-          col: [Math.min(255, hexToRgb(look.torso)[0] * 1.07), Math.min(255, hexToRgb(look.torso)[1] * 1.07), Math.min(255, hexToRgb(look.torso)[2] * 1.07)],
-          m: 0.85,
-          sh: 22,
+        addBall(faces, s * 9.7, 38.3, 0.1, 3.15, 1.7, 3.5, {
+          col: [Math.min(255, hexToRgb(look.torso)[0] * 1.04), Math.min(255, hexToRgb(look.torso)[1] * 1.04), Math.min(255, hexToRgb(look.torso)[2] * 1.04)],
+          m: 0.55,
+          sh: 18,
           rings: 5,
           segs: 10,
           part: 'torso',
@@ -395,7 +408,7 @@
     }
 
     // Head, ears.
-    addBall(faces, 0, 43.0, 0.15, 4.12, 4.5, 4.42, {
+    addBall(faces, 0, 43.0, 0.15, 4.32, 4.64, 4.52, {
       col: SKIN,
       m: skinM,
       sh: 6,
@@ -405,7 +418,7 @@
       part: 'head',
     });
     for (const s of [-1, 1]) {
-      addBall(faces, s * 4.32, 42.6, 0.35, 0.78, 1.38, 1.0, {
+      addBall(faces, s * 4.52, 42.6, 0.35, 0.78, 1.38, 1.0, {
         col: SKIN_DARK,
         m: skinM,
         sh: 6,
@@ -449,11 +462,11 @@
         },
       });
     }
-    const baseHair = { cy: 43.1, rx: 4.7, ry: 4.85, rz: 5.0, cz: -0.15 };
+    const baseHair = { cy: 43.1, rx: 5.04, ry: 5.16, rz: 5.24, cz: -0.15 };
     const hairOpts = (o) => Object.assign({}, baseHair, { front: 45.4, side: 43.0, back: 39.6 }, o);
     function addSideburns() {
       for (const s of [-1, 1]) {
-        addBall(faces, s * 4.15, 42.75, 1.8, 0.64, 1.5, 0.85, {
+        addBall(faces, s * 4.34, 42.75, 1.8, 0.64, 1.5, 0.85, {
           col: hc(0.97),
           m: 0.16,
           sh: 10,
@@ -465,10 +478,10 @@
     }
     function addFringe(drop) {
       const bumps = [
-        [-3.15, 46.0, 3.42, 1.3, 0.85, 1.05, 0.95],
-        [-1.1, 45.9, 3.88, 1.45, 0.98, 1.05, 1.04],
-        [1.1, 46.0, 3.86, 1.47, 0.92, 1.05, 0.97],
-        [3.15, 46.05, 3.4, 1.25, 0.82, 1.0, 1.02],
+        [-3.15, 46.05, 3.42, 1.25, 0.78, 1.0, 0.95],
+        [-1.25, 45.95, 3.9, 1.9, 1.05, 1.08, 1.04],
+        [1.15, 45.98, 3.88, 1.75, 0.96, 1.06, 0.98],
+        [3.15, 46.08, 3.4, 1.2, 0.78, 0.98, 1.02],
       ];
       for (const [bx, by, bz, rx, ry, rz, mt] of bumps) {
         addBall(faces, bx, by + (drop || 0), bz, rx, ry, rz, {
@@ -508,8 +521,8 @@
       hairShell({ cy: 43.1, rx: 5.0, ry: 4.95, rz: 5.2, cz: -0.15, front: 44.9, side: 39.6, back: 39.5 });
       addFringe(-0.55);
     } else if (style === 'long') {
-      hairShell(hairOpts({ front: 44.9, side: 39.7, back: 40.4 }));
-      addFringe(-0.35);
+      hairShell(hairOpts({ front: 45.2, side: 39.7, back: 40.4 }));
+      addFringe(-0.15);
       addLoft(
         faces,
         [
@@ -526,11 +539,11 @@
         addLoft(
           faces,
           [
-            { y: 30.6, rx: 0.6, rz: 0.55, cx: s * 5.3, cz: 3.5 },
-            { y: 32.8, rx: 1.7, rz: 1.5, cx: s * 5.65, cz: 3.6 },
-            { y: 36.0, rx: 2.05, rz: 1.75, cx: s * 5.55, cz: 3.25 },
-            { y: 39.0, rx: 1.95, rz: 1.75, cx: s * 5.0, cz: 2.2 },
-            { y: 42.0, rx: 1.6, rz: 1.55, cx: s * 4.5, cz: 0.8 },
+            { y: 32.6, rx: 0.5, rz: 0.45, cx: s * 5.5, cz: 3.1 },
+            { y: 34.6, rx: 1.35, rz: 1.15, cx: s * 5.85, cz: 3.2 },
+            { y: 37.4, rx: 1.6, rz: 1.35, cx: s * 5.75, cz: 2.85 },
+            { y: 40.0, rx: 1.55, rz: 1.35, cx: s * 5.2, cz: 2.0 },
+            { y: 42.2, rx: 1.3, rz: 1.2, cx: s * 4.65, cz: 0.75 },
           ],
           6,
           { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.05 },
@@ -646,17 +659,17 @@
         addLoft(
           faces,
           [
-            { y: 30.2, rx: 0.5, rz: 0.5, cx: s * 5.95, cz: 2.5 },
-            { y: 33.0, rx: 1.6, rz: 1.4, cx: s * 6.15, cz: 2.6 },
-            { y: 37.0, rx: 2.0, rz: 1.65, cx: s * 6.35, cz: 2.3 },
-            { y: 41.0, rx: 2.0, rz: 1.75, cx: s * 6.15, cz: 1.5 },
-            { y: 44.3, rx: 1.6, rz: 1.5, cx: s * 5.5, cz: 0.4 },
-            { y: 46.6, rx: 0.95, rz: 0.95, cx: s * 4.8, cz: -0.4 },
+            { y: 32.4, rx: 0.45, rz: 0.45, cx: s * 5.7, cz: 0.9 },
+            { y: 34.8, rx: 1.25, rz: 1.15, cx: s * 5.95, cz: 1.1 },
+            { y: 38.0, rx: 1.55, rz: 1.35, cx: s * 6.1, cz: 0.9 },
+            { y: 41.2, rx: 1.6, rz: 1.4, cx: s * 5.9, cz: 0.5 },
+            { y: 44.3, rx: 1.45, rz: 1.3, cx: s * 5.4, cz: 0 },
+            { y: 46.4, rx: 0.9, rz: 0.9, cx: s * 4.8, cz: -0.35 },
           ],
           7,
           { col: hairRgb, m: 0.16, sh: 10, part: 'head', jitter: 0.04 },
         );
-        addBall(faces, s * 5.6, 44.7, 0.35, 1.55, 0.62, 1.6, {
+        addBall(faces, s * 5.55, 44.7, 0.15, 1.35, 0.52, 1.4, {
           col: look.trim,
           m: trimM,
           sh: 12,
@@ -803,31 +816,31 @@
       return;
     }
     c.beginPath();
-    c.moveTo(-0.8, 0.04);
-    c.quadraticCurveTo(0, -0.7, 0.8, 0.04);
-    c.quadraticCurveTo(0, 0.62, -0.8, 0.04);
-    c.fillStyle = '#efe3d0';
+    c.moveTo(-0.98, 0.06);
+    c.quadraticCurveTo(0, -0.9, 0.98, 0.06);
+    c.quadraticCurveTo(0, 0.82, -0.98, 0.06);
+    c.fillStyle = '#f3e8d6';
     c.fill();
-    c.lineWidth = 0.24;
+    c.lineWidth = 0.26;
     c.strokeStyle = '#4a2c1a';
     c.stroke();
     c.beginPath();
-    c.arc(0.02, 0.02, 0.31, 0, Math.PI * 2);
+    c.arc(0.02, 0.03, 0.4, 0, Math.PI * 2);
     c.fillStyle = '#4f6a78';
     c.fill();
     c.beginPath();
-    c.arc(0.03, 0.04, 0.16, 0, Math.PI * 2);
+    c.arc(0.03, 0.05, 0.21, 0, Math.PI * 2);
     c.fillStyle = '#14100c';
     c.fill();
     c.beginPath();
-    c.arc(-0.05, -0.06, 0.09, 0, Math.PI * 2);
+    c.arc(-0.07, -0.08, 0.12, 0, Math.PI * 2);
     c.fillStyle = '#fff6e0';
     c.fill();
     c.beginPath();
-    c.moveTo(-0.88, 0);
-    c.quadraticCurveTo(0, -0.8, 0.88, 0);
-    c.lineWidth = 0.36;
-    c.strokeStyle = '#2c1a10';
+    c.moveTo(-1.06, 0.02);
+    c.quadraticCurveTo(0, -1.02, 1.06, 0.02);
+    c.lineWidth = 0.34;
+    c.strokeStyle = '#3a2216';
     c.lineCap = 'round';
     c.stroke();
     c.restore();
@@ -1029,7 +1042,7 @@
   }
   const HIPS = { L: [-4.25, 23.4, 0], R: [4.25, 23.4, 0] };
   const KNEES = { L: [-4.25, 12.85, 0.1], R: [4.25, 12.85, 0.1] };
-  const SHOULDERS = { L: [-10.4, 37.9, 0], R: [10.4, 37.9, 0] };
+  const SHOULDERS = { L: [-9.95, 37.9, 0], R: [9.95, 37.9, 0] };
   function bonePoint(part, p, ang) {
     if (part === 'thighL') return rotX(p, HIPS.L[0], HIPS.L[1], 0, ang.legL);
     if (part === 'thighR') return rotX(p, HIPS.R[0], HIPS.R[1], 0, ang.legR);
@@ -1055,7 +1068,7 @@
     const model = getModel(trader, armorKey, style, hairHex, beard);
     const faces = model.faces;
 
-    const phase = now / 155;
+    const phase = now / 95;
     const wv = pose.moving && !trader ? Math.sin(phase) : 0;
     const active =
       !trader &&
@@ -1085,6 +1098,8 @@
       const yc = py * COS_P - pz * SIN_P;
       return [cx + px * SCALE, cyBase - yc * SCALE];
     };
+    // Face features follow the lifted head.
+    const prF = (px, py, pz) => pr(px, py + HEAD_LIFT, pz);
 
     // Transform, cull, light and sort all faces.
     const out = [];
@@ -1094,7 +1109,8 @@
       const cam = new Array(n);
       let depth = 0;
       for (let i = 0; i < n; i++) {
-        const q = f.part === 'torso' || f.part === 'head' ? pts[i] : bonePoint(f.part, pts[i], ang);
+        let q = f.part === 'torso' || f.part === 'head' ? pts[i] : bonePoint(f.part, pts[i], ang);
+        if (f.part === 'head') q = [q[0], q[1] + HEAD_LIFT, q[2]];
         const yc = q[1] * COS_P - q[2] * SIN_P;
         const zc = q[1] * SIN_P + q[2] * COS_P;
         cam[i] = [q[0], yc, zc];
@@ -1120,7 +1136,7 @@
       if (nz <= 0.01) continue;
       const d = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
       const metal = f.m > 0.3;
-      const fac = Math.min(1.22, 0.38 + (metal ? 0.86 : 0.74) * d + (metal ? 0.14 * d : 0));
+      const fac = Math.min(1.14, (metal ? 0.46 : 0.54) + (metal ? 0.82 : 0.56) * d);
       let sp = 0;
       if (f.m > 0) {
         const h = Math.max(0, nx * HALF[0] + ny * HALF[1] + nz * HALF[2]);
@@ -1166,42 +1182,42 @@
 
     // Face.
     {
-      const browRgb = mixRgb(model.hairRgb, [80, 52, 32], 0.28);
+      const browRgb = mixRgb(model.hairRgb, [96, 66, 42], 0.22);
       const closed = !pose.preview && now % 4800 < 110;
       for (const s of [-1, 1]) {
-        const e = pr(s * 1.74, 43.22, 4.1);
+        const e = prF(s * 1.86, 43.22, 4.22);
         drawEye(c, e[0], e[1], closed);
-        const b1 = pr(s * 0.68, 44.3, 4.05), b2 = pr(s * 1.74, 44.56, 3.85), b3 = pr(s * 2.82, 44.56, 3.45);
+        const b1 = prF(s * 0.72, 44.52, 4.16), b2 = prF(s * 1.86, 44.74, 3.96), b3 = prF(s * 2.98, 44.7, 3.5);
         c.strokeStyle = shadeCss(browRgb, 1);
-        c.lineWidth = 0.56;
+        c.lineWidth = 0.44;
         c.lineCap = 'round';
         c.beginPath();
         c.moveTo(b1[0], b1[1]);
         c.quadraticCurveTo(b2[0], b2[1] - 0.18, b3[0], b3[1]);
         c.stroke();
       }
-      const ckL = pr(-2.32, 42.25, 3.85), ckR = pr(2.32, 42.25, 3.85);
-      ellipse(c, ckL[0], ckL[1], 0.95, 0.68, 'rgba(180,100,70,.15)');
-      ellipse(c, ckR[0], ckR[1], 0.95, 0.68, 'rgba(180,100,70,.15)');
-      const n1 = pr(0.45, 43.6, 4.22), n2 = pr(0.56, 42.52, 4.36), n3 = pr(0, 42.22, 4.42), n4 = pr(-0.52, 42.44, 4.32);
-      c.strokeStyle = 'rgba(150,95,60,.68)';
+      const ckL = prF(-2.4, 42.25, 3.95), ckR = prF(2.4, 42.25, 3.95);
+      ellipse(c, ckL[0], ckL[1], 0.95, 0.68, 'rgba(180,100,70,.08)');
+      ellipse(c, ckR[0], ckR[1], 0.95, 0.68, 'rgba(180,100,70,.08)');
+      const n1 = prF(0.45, 43.6, 4.34), n2 = prF(0.56, 42.52, 4.46), n3 = prF(0, 42.22, 4.52), n4 = prF(-0.52, 42.44, 4.42);
+      c.strokeStyle = 'rgba(150,95,60,.52)';
       c.lineWidth = 0.32;
       c.beginPath();
       c.moveTo(n1[0], n1[1]);
       c.quadraticCurveTo(n1[0] + 0.4, n2[1] + 0.5, n2[0], n2[1]);
       c.quadraticCurveTo(n3[0], n3[1] + 0.4, n4[0], n4[1]);
       c.stroke();
-      ellipse(c, n3[0] - 0.15, n3[1] - 0.05, 0.52, 0.22, 'rgba(110,65,40,.5)');
+      ellipse(c, n3[0] - 0.15, n3[1] - 0.05, 0.52, 0.22, 'rgba(110,65,40,.4)');
       if (!['full', 'long', 'wizard'].includes(model.beard)) {
-        const m1 = pr(-1.0, 41.18, 4.28), m2 = pr(0, 41.02, 4.42), m3 = pr(1.0, 41.18, 4.28);
-        c.strokeStyle = '#763c2c';
-        c.lineWidth = 0.38;
+        const m1 = prF(-0.95, 41.2, 4.38), m2 = prF(0, 41.06, 4.52), m3 = prF(0.95, 41.2, 4.38);
+        c.strokeStyle = 'rgba(110,58,44,.9)';
+        c.lineWidth = 0.34;
         c.beginPath();
         c.moveTo(m1[0], m1[1]);
-        c.quadraticCurveTo(m2[0], m2[1] + 0.58, m3[0], m3[1]);
+        c.quadraticCurveTo(m2[0], m2[1] + 0.46, m3[0], m3[1]);
         c.stroke();
-        const lp = pr(0, 40.68, 4.34);
-        ellipse(c, lp[0], lp[1], 0.76, 0.23, 'rgba(170,95,72,.45)');
+        const lp = prF(0, 40.72, 4.44);
+        ellipse(c, lp[0], lp[1], 0.68, 0.2, 'rgba(170,95,72,.22)');
       }
     }
 
@@ -1310,7 +1326,7 @@
           rivet(s * 2.6, 26.5, 5.14);
         }
       } else {
-        const v1 = pr(-1.95, 39.9, 4.9), v2 = pr(0, 37.5, 5.55), v3 = pr(1.95, 39.9, 4.9);
+        const v1 = pr(-1.7, 39.8, 4.7), v2 = pr(0, 37.65, 5.45), v3 = pr(1.7, 39.8, 4.7);
         c.beginPath();
         c.moveTo(v1[0], v1[1]);
         c.lineTo(v2[0], v2[1]);
@@ -1338,10 +1354,10 @@
         }
         c.strokeStyle = shadeCss(trimRgb, 0.86);
         c.lineWidth = 0.3;
-        for (let k = 0; k < 3; k++) {
-          const yy = 39.05 - k * 0.72;
-          const t = (39.9 - yy) / 2.4;
-          const hw = 1.95 * (1 - t) * 0.6 + 0.22;
+        for (let k = 0; k < 2; k++) {
+          const yy = 38.95 - k * 0.72;
+          const t = (39.8 - yy) / 2.15;
+          const hw = 1.7 * (1 - t) * 0.6 + 0.22;
           const a = pr(-hw, yy, 5.35 - k * 0.05), b = pr(hw, yy - 0.08, 5.35 - k * 0.05);
           const a2 = pr(hw, yy - 0.32, 5.3 - k * 0.05), b2 = pr(-hw, yy - 0.4, 5.3 - k * 0.05);
           c.beginPath();
@@ -1415,14 +1431,14 @@
 
     // Shield on the left arm.
     if (!trader && look.shield) {
-      const anchor = bonePoint('armL', [-12.55, 26.8, 5.2], ang);
+      const anchor = bonePoint('armL', [-12.15, 26.8, 5.2], ang);
       const sp = pr(anchor[0], anchor[1], anchor[2]);
       drawShield(c, sp[0], sp[1], look.shield, -0.03 + wv * 0.035, 0.96);
     }
 
     // Tool or sword in the right hand.
     if (!trader) {
-      const hp = bonePoint('armR', [12.35, 19.9, 2.4], ang);
+      const hp = bonePoint('armR', [12.05, 19.9, 2.4], ang);
       const hsp = pr(hp[0], hp[1], hp[2]);
       c.save();
       c.translate(hsp[0] + 0.4, hsp[1] + 0.4);
