@@ -1677,7 +1677,7 @@
         ctx.lineWidth = 1.2;
         ctx.stroke();
       }
-      const ex = (CAVE_ENTRANCE.x - 0.5) * T - cam.x - 2,
+      const ex = (CAVE_ENTRANCE.x - 0.5) * T - cam.x - 24,
         ey = (CAVE_ENTRANCE.y - 2) * T - cam.y;
       if (ex > -120 && ex < cw + 20 && ey > -160 && ey < ch + 20)
         EmberArt.caveEntrance(ctx, ex, ey, now, hoverDoor === caveEntrance);

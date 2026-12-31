@@ -1,15 +1,260 @@
 /*
- * Embervale terrain artwork.
- * Builds the cached terrain canvas once at load and draws the animated ground layer.
+ * Embervale terrain artwork, Old School RuneScape style.
+ * Flat-shaded, blocky tile map baked once into a cached canvas.
  * Load after core.js. Attaches EmberArt.ground.
  */
 (function (Art, Core) {
   'use strict';
-  const { T, W, H, MINE_X, rand, road, pond, mountain, mineWall, ellipse, poly } = Core;
+  const { T, W, H, MINE_X, rand, road, pond, mountain, mineWall } = Core;
   const terrain = document.createElement('canvas');
   terrain.width = W * T;
   terrain.height = H * T;
   const g = terrain.getContext('2d');
+
+  // Hard-edged OSRS tile grid: subtle dark seam on bottom/right, light seam on top/left.
+  function grid(px, py) {
+    g.fillStyle = 'rgba(10,18,14,.13)';
+    g.fillRect(px, py + T - 1, T + 1, 1);
+    g.fillRect(px + T - 1, py, 1, T + 1);
+    g.fillStyle = 'rgba(255,255,255,.035)';
+    g.fillRect(px, py, T, 1);
+    g.fillRect(px, py, 1, T);
+  }
+
+  function mineFloor(px, py, x, y, r, d) {
+    g.fillStyle = r > 0.5 ? '#484139' : '#4e463d';
+    g.fillRect(px, py, T + 1, T + 1);
+    // Flat dark ochre scuffs and square-ish pebbles.
+    for (let i = 0; i < 4; i++) {
+      const xx = px + Math.floor(rand(x * 13 + i, y) * 36),
+        yy = py + Math.floor(rand(x, y * 17 + i) * 36),
+        w = 5 + Math.floor(rand(i, x) * 7);
+      g.fillStyle = i % 2 ? '#5c5245' : '#3a342e';
+      g.fillRect(xx, yy, w, 3);
+    }
+    g.strokeStyle = '#2e2925';
+    g.lineWidth = 1;
+    for (let i = 0; i < 2; i++) {
+      const xx = px + 8 + Math.floor(rand(x * 23 + i, y) * 28),
+        yy = py + 8 + Math.floor(rand(x, y * 31 + i) * 28);
+      g.beginPath();
+      g.moveTo(xx, yy);
+      g.lineTo(xx + 6, yy + 4);
+      g.lineTo(xx + 3, yy + 9);
+      g.stroke();
+    }
+    if (d > 0.8) {
+      g.fillStyle = '#6a5f50';
+      g.fillRect(px + 18, py + 24, 7, 5);
+      g.fillStyle = '#7d715e';
+      g.fillRect(px + 19, py + 24, 5, 2);
+    }
+    // Old mine rails along the entrance tunnel.
+    if (y === 13 && x >= 37 && x <= 45) {
+      g.fillStyle = '#3a2b1e';
+      for (let i = 0; i < 3; i++) g.fillRect(px + i * 17 + 3, py + 17, 5, 14);
+      g.fillStyle = '#7d8582';
+      g.fillRect(px, py + 20, T + 1, 2);
+      g.fillRect(px, py + 28, T + 1, 2);
+      g.fillStyle = '#b7bdb6';
+      g.fillRect(px, py + 20, T + 1, 1);
+    }
+    // Flat shadow along the cave wall edges.
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ])
+      if (mineWall(x + dx, y + dy)) {
+        g.fillStyle = 'rgba(8,12,14,.38)';
+        if (dx) g.fillRect(dx < 0 ? px : px + T - 8, py, 8, T + 1);
+        if (dy) g.fillRect(px, dy < 0 ? py : py + T - 8, T + 1, 8);
+      }
+  }
+
+  function mineWallTile(px, py, x, y, r, d) {
+    g.fillStyle = r > 0.5 ? '#1a2226' : '#1f282d';
+    g.fillRect(px, py, T + 1, T + 1);
+    // Chunky stacked rock blocks.
+    const blocks = [
+      [1, 3, 23, 19],
+      [25, 1, 22, 22],
+      [2, 24, 19, 22],
+      [22, 25, 25, 20],
+    ];
+    for (let i = 0; i < blocks.length; i++) {
+      const [bx, by, bw, bh] = blocks[i];
+      const xx = px + bx,
+        yy = py + by;
+      g.fillStyle = i % 2 ? '#2a363b' : '#263237';
+      g.fillRect(xx, yy, bw, bh);
+      g.fillStyle = i % 2 ? '#34444a' : '#2f3e44';
+      g.fillRect(xx, yy, bw, 4);
+      g.fillStyle = '#131b1f';
+      g.fillRect(xx, yy + bh - 3, bw, 3);
+      g.fillRect(xx + bw - 2, yy, 2, bh);
+      g.strokeStyle = '#0d1316';
+      g.lineWidth = 1;
+      g.strokeRect(xx + 0.5, yy + 0.5, bw - 1, bh - 1);
+      g.fillStyle = '#3f5259';
+      g.fillRect(xx + 3, yy + 2, Math.max(4, bw - 12), 2);
+    }
+    if (d > 0.7) {
+      const cx = px + 18 + Math.floor(r * 10),
+        cy = py + 14 + Math.floor(d * 12);
+      g.fillStyle = '#1f4d52';
+      g.fillRect(cx - 5, cy - 5, 10, 10);
+      g.fillStyle = '#5bd4d5';
+      g.beginPath();
+      g.moveTo(cx, cy - 6);
+      g.lineTo(cx + 5, cy);
+      g.lineTo(cx, cy + 6);
+      g.lineTo(cx - 5, cy);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#a4f2ec';
+      g.beginPath();
+      g.moveTo(cx, cy - 5);
+      g.lineTo(cx + 3, cy - 1);
+      g.lineTo(cx, cy);
+      g.lineTo(cx - 3, cy - 1);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  function water(px, py, x, y, r, d) {
+    g.fillStyle = r > 0.5 ? '#2c6c93' : '#31759d';
+    g.fillRect(px, py, T + 1, T + 1);
+    g.fillStyle = '#245b7c';
+    g.fillRect(px + 4, py + 10, 16, 3);
+    g.fillRect(px + 26, py + 28, 14, 3);
+    g.fillStyle = '#4f95bb';
+    g.fillRect(px + 12, py + 18, 18, 2);
+    g.fillRect(px + 30, py + 6, 10, 2);
+    if (d > 0.62) {
+      g.fillStyle = '#5c9a55';
+      g.fillRect(px + 28, py + 30, 10, 5);
+      g.fillStyle = '#7fb36e';
+      g.fillRect(px + 30, py + 29, 6, 2);
+    }
+    // Sandy bank on the edge tiles.
+    for (const [dx, dy] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ])
+      if (!pond(x + dx, y + dy)) {
+        g.fillStyle = '#b9a877';
+        if (dx) g.fillRect(dx < 0 ? px : px + T - 6, py, 6, T + 1);
+        if (dy) g.fillRect(px, dy < 0 ? py : py + T - 6, T + 1, 6);
+        g.fillStyle = '#97885f';
+        if (dx) g.fillRect(dx < 0 ? px : px + T - 2, py, 2, T + 1);
+        if (dy) g.fillRect(px, dy < 0 ? py : py + T - 2, T + 1, 2);
+      }
+  }
+
+  function roadTile(px, py, x, y, r, d) {
+    g.fillStyle = r > 0.5 ? '#b1986b' : '#a88f63';
+    g.fillRect(px, py, T + 1, T + 1);
+    // Flat pebbles and cart ruts.
+    for (let i = 0; i < 4; i++) {
+      const xx = px + Math.floor(rand(x * 13 + i, y) * 38),
+        yy = py + Math.floor(rand(x, y * 17 + i) * 38);
+      const s = 3 + Math.floor(rand(i, x) * 4);
+      g.fillStyle = i % 2 ? '#c6af81' : '#8d7650';
+      g.fillRect(xx, yy, s, Math.max(2, s - 1));
+    }
+    if (d > 0.76) {
+      g.fillStyle = '#d0b98c';
+      g.fillRect(px + 14, py + 28, 9, 5);
+      g.fillStyle = '#8a7149';
+      g.fillRect(px + 14, py + 32, 9, 2);
+    }
+    if (!road(x, y - 1)) {
+      g.fillStyle = '#6d8a55';
+      g.fillRect(px, py, T + 1, 3);
+      g.fillStyle = '#5c7848';
+      g.fillRect(px, py, T + 1, 1);
+    }
+    if (!road(x, y + 1)) {
+      g.fillStyle = '#6d8a55';
+      g.fillRect(px, py + T - 3, T + 1, 3);
+      g.fillStyle = '#5c7848';
+      g.fillRect(px, py + T, T + 1, 1);
+    }
+  }
+
+  function grassFlat(px, py, x, y, r, d) {
+    const stony = mountain(x, y);
+    g.fillStyle = stony
+      ? r > 0.5
+        ? '#657566'
+        : '#5c6d60'
+      : r > 0.55
+        ? '#507c48'
+        : r > 0.25
+          ? '#4b7644'
+          : '#557f4b';
+    g.fillRect(px, py, T + 1, T + 1);
+    // Chunky flat shade patches instead of smooth blobs.
+    g.fillStyle = stony ? '#526257' : '#3e6a3a';
+    g.fillRect(px + 4 + Math.floor(r * 10), py + 6 + Math.floor(d * 8), 16, 5);
+    g.fillRect(px + 20 + Math.floor(d * 8), py + 26 + Math.floor(r * 6), 14, 4);
+    g.fillStyle = stony ? '#7f8d7f' : '#67955a';
+    g.fillRect(px + 8 + Math.floor(d * 12), py + 18 + Math.floor(r * 8), 12, 3);
+    // Classic little grass tufts.
+    const tufts = 2 + Math.floor(r * 3);
+    for (let i = 0; i < tufts; i++) {
+      const xx = px + 5 + Math.floor(rand(x * 23 + i, y) * 36),
+        yy = py + 7 + Math.floor(rand(x, y * 31 + i) * 32);
+      g.strokeStyle = stony ? '#3f554b' : '#2f5a32';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(xx, yy + 4);
+      g.lineTo(xx - 2, yy - 2);
+      g.moveTo(xx, yy + 4);
+      g.lineTo(xx + 1, yy - 3);
+      g.moveTo(xx, yy + 4);
+      g.lineTo(xx + 3, yy);
+      g.stroke();
+      g.strokeStyle = stony ? '#8b9c88' : '#7aa968';
+      g.beginPath();
+      g.moveTo(xx, yy + 4);
+      g.lineTo(xx, yy - 2);
+      g.stroke();
+    }
+    if (stony) {
+      // Chunky grey rock plate on high ground.
+      g.fillStyle = '#4f5b52';
+      g.fillRect(px + 24, py + 10, 17, 14);
+      g.fillStyle = '#7c887c';
+      g.fillRect(px + 26, py + 11, 13, 5);
+      g.fillStyle = '#39453e';
+      g.fillRect(px + 24, py + 21, 17, 3);
+      g.strokeStyle = '#2b352f';
+      g.lineWidth = 1;
+      g.strokeRect(px + 24.5, py + 10.5, 16, 13);
+    } else if (d > 0.9) {
+      // Sparse tiny OSRS flowers as flat pixel clusters.
+      const xx = px + 10 + Math.floor(r * 24),
+        yy = py + 12 + Math.floor(d * 22);
+      g.fillStyle = '#e8d56a';
+      g.fillRect(xx, yy, 3, 3);
+      g.fillStyle = '#f6ecac';
+      g.fillRect(xx, yy, 2, 2);
+      g.fillStyle = '#3d6a38';
+      g.fillRect(xx + 1, yy + 3, 1, 3);
+      if (d > 0.96) {
+        g.fillStyle = '#ece7dc';
+        g.fillRect(xx + 9, yy + 8, 2, 2);
+        g.fillStyle = '#3d6a38';
+        g.fillRect(xx + 9, yy + 10, 1, 2);
+      }
+    }
+  }
 
   function tile(x, y) {
     const px = x * T,
@@ -17,211 +262,20 @@
       r = rand(x, y),
       d = rand(x + 37, y + 81);
     if (x >= MINE_X) {
-      if (mineWall(x, y)) {
-        g.fillStyle = r > 0.5 ? '#1b2428' : '#212c30';
-        g.fillRect(px, py, T + 1, T + 1);
-        for (let i = 0; i < 4; i++) {
-          const xx = px + rand(x * 13 + i, y) * 38,
-            yy = py + rand(x, y * 17 + i) * 38;
-          poly(
-            g,
-            [
-              [xx - 8, yy + 5],
-              [xx - 2, yy - 5],
-              [xx + 7, yy - 2],
-              [xx + 6, yy + 6],
-            ],
-            i % 2 ? '#2b383d' : '#162024',
-          );
-          g.strokeStyle = '#0e1518aa';
-          g.lineWidth = 1;
-          g.stroke();
-        }
-        if (d > 0.72) {
-          const cx = px + 12 + r * 24,
-            cy = py + 12 + d * 22;
-          poly(
-            g,
-            [
-              [cx, cy - 5],
-              [cx + 4, cy],
-              [cx, cy + 5],
-              [cx - 4, cy],
-            ],
-            '#5bd4d5',
-          );
-          poly(
-            g,
-            [
-              [cx, cy - 4],
-              [cx + 3, cy],
-              [cx, cy + 4],
-              [cx - 3, cy],
-            ],
-            '#6fe1df',
-          );
-          ellipse(g, cx, cy, 6, 6, 'rgba(105,225,220,.12)');
-        }
-        poly(
-          g,
-          [
-            [px + 3, py + 4],
-            [px + 15, py],
-            [px + 11, py + 9],
-          ],
-          '#33424766',
-        );
-      } else {
-        g.fillStyle = r > 0.5 ? '#3c3933' : '#464138';
-        g.fillRect(px, py, T + 1, T + 1);
-        for (let i = 0; i < 5; i++) {
-          const xx = px + rand(x * 13 + i, y) * T,
-            yy = py + rand(x, y * 17 + i) * T;
-          ellipse(g, xx, yy, 3 + rand(i, x) * 5, 2, i % 2 ? '#59524788' : '#2b282366');
-        }
-        for (let i = 0; i < 3; i++) {
-          const xx = px + 5 + rand(x * 23 + i, y) * 38,
-            yy = py + 5 + rand(x, y * 31 + i) * 38;
-          g.strokeStyle = '#26231f77';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(xx, yy);
-          g.lineTo(xx + 7 - rand(i, x) * 14, yy + 6 + rand(x, i) * 7);
-          g.stroke();
-        }
-        if (y === 13 && x >= 37 && x <= 45) {
-          g.fillStyle = '#33271d';
-          for (let i = 0; i < 3; i++) g.fillRect(px + i * 17 + 3, py + 17, 5, 14);
-          g.strokeStyle = '#8b9694';
-          g.lineWidth = 2;
-          g.beginPath();
-          g.moveTo(px, py + 20);
-          g.lineTo(px + T, py + 20);
-          g.moveTo(px, py + 28);
-          g.lineTo(px + T, py + 28);
-          g.stroke();
-          g.strokeStyle = '#c0cac6aa';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(px, py + 19);
-          g.lineTo(px + T, py + 19);
-          g.stroke();
-        }
-        for (const [dx, dy] of [
-          [-1, 0],
-          [1, 0],
-          [0, -1],
-          [0, 1],
-        ])
-          if (mineWall(x + dx, y + dy)) {
-            if (dx) ((g.fillStyle = 'rgba(8,12,14,.34)'), g.fillRect(dx < 0 ? px : px + T - 7, py, 7, T + 1));
-            if (dy) ((g.fillStyle = 'rgba(8,12,14,.28)'), g.fillRect(px, dy < 0 ? py : py + T - 7, T + 1, 7));
-          }
-      }
-      return;
-    }
-    if (pond(x, y)) {
-      g.fillStyle = r > 0.5 ? '#286a7c' : '#317489';
-      g.fillRect(px, py, T + 1, T + 1);
-      const glow = g.createLinearGradient(px, py, px + T, py + T);
-      glow.addColorStop(0, '#72b8b634');
-      glow.addColorStop(0.6, '#ffffff00');
-      glow.addColorStop(1, '#102e4830');
-      g.fillStyle = glow;
-      g.fillRect(px, py, T, T);
-      for (let i = 0; i < 3; i++) {
-        let xx = px + 6 + rand(x * 4 + i, y) * 35,
-          yy = py + 5 + rand(x, y * 7 + i) * 36;
-        g.strokeStyle = i === 0 ? '#b9e1ce88' : '#a1d3d455';
-        g.lineWidth = 1.5;
-        g.beginPath();
-        g.ellipse(xx, yy, 6 + i * 2, 2, 0, 0.1, Math.PI - 0.1);
-        g.stroke();
-      }
-      if (d > 0.65) {
-        ellipse(g, px + 33, py + 32, 7, 3, '#79a75d');
-        ellipse(g, px + 31, py + 31, 2, 1, '#b5cf83');
-      }
+      if (mineWall(x, y)) mineWallTile(px, py, x, y, r, d);
+      else mineFloor(px, py, x, y, r, d);
+    } else if (pond(x, y)) {
+      water(px, py, x, y, r, d);
     } else if (road(x, y)) {
-      g.fillStyle = r > 0.5 ? '#a98e68' : '#ad946e';
-      g.fillRect(px, py, T + 1, T + 1);
-      for (let i = 0; i < 6; i++) {
-        const xx = px + rand(x * 13 + i, y) * T,
-          yy = py + rand(x, y * 17 + i) * T;
-        ellipse(g, xx, yy, 2 + rand(i, x) * 3, 1.5, i % 2 ? '#c4aa7c88' : '#735e4577');
-      }
-      if (!road(x, y - 1))
-        for (let i = 0; i < 5; i++)
-          ellipse(g, px + i * 11 + rand(i, x) * 4, py + rand(x + i, y) * 8, 5, 2, '#648458aa');
-      if (!road(x, y + 1))
-        for (let i = 0; i < 5; i++)
-          ellipse(g, px + i * 11 + rand(i, y) * 4, py + T - rand(x, y + i) * 8, 5, 2, '#648458aa');
-      if (d > 0.8)
-        poly(
-          g,
-          [
-            [px + 13, py + 30],
-            [px + 20, py + 29],
-            [px + 23, py + 33],
-            [px + 15, py + 34],
-          ],
-          '#d3b68966',
-        );
+      roadTile(px, py, x, y, r, d);
     } else {
-      g.fillStyle = mountain(x, y)
-        ? r > 0.5
-          ? '#566b62'
-          : '#607369'
-        : r > 0.6
-          ? '#4f7654'
-          : r > 0.27
-            ? '#547b58'
-            : '#587f5b';
-      g.fillRect(px, py, T + 1, T + 1);
-      for (let i = 0; i < 5; i++) {
-        const xx = px + rand(x * 13 + i, y) * T,
-          yy = py + rand(x, y * 17 + i) * T;
-        ellipse(g, xx, yy, 4 + rand(i, x) * 6, 2.5, mountain(x, y) ? '#3d57524b' : i % 2 ? '#84a87046' : '#315d4355');
-      }
-      if (mountain(x, y)) {
-        poly(
-          g,
-          [
-            [px + 10, py + 37],
-            [px + 16, py + 27],
-            [px + 28, py + 27],
-            [px + 34, py + 38],
-          ],
-          '#87958a88',
-        );
-        ellipse(g, px + 20, py + 30, 7, 2, '#aab5a277');
-      } else {
-        for (let i = 0; i < 4; i++) {
-          const xx = px + 5 + rand(x * 23 + i, y) * 38,
-            yy = py + 5 + rand(x, y * 31 + i) * 38;
-          g.strokeStyle = i % 2 ? '#8fae7888' : '#284e3c88';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(xx, yy + 3);
-          g.lineTo(xx - 2, yy - 2);
-          g.moveTo(xx, yy + 2);
-          g.lineTo(xx + 2, yy - 3);
-          g.stroke();
-        }
-        if (d > 0.7) {
-          const xx = px + 8 + r * 28,
-            yy = py + 11 + d * 25;
-          ellipse(g, xx, yy, 3, 3, '#e6c676');
-          ellipse(g, xx + 4, yy + 2, 2, 2, '#f4e5a5');
-          ellipse(g, xx - 3, yy - 2, 2, 2, '#d7978a');
-        }
-      }
+      grassFlat(px, py, x, y, r, d);
     }
-    // Soft sun flecks reduce the tiled look without changing walkable cells.
-    if (r > 0.93 && !pond(x, y)) ellipse(g, px + 31, py + 8, 8, 3, '#eee2ac13');
+    grid(px, py);
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) tile(x, y);
-  // Irregular shore outline and reeds.
+
+  // Reeds along the pond shore, drawn as flat stalks.
   for (let y = 16; y < 27; y++)
     for (let x = 0; x < 12; x++)
       if (pond(x, y)) {
@@ -231,59 +285,33 @@
           [0, 1],
           [0, -1],
         ])
-          if (!pond(x + dx, y + dy)) {
-            const px = x * T + 24,
-              py = y * T + 24;
-            ellipse(g, px + dx * 19, py + dy * 19, dx ? 3 : 17, dy ? 3 : 17, '#b8bd8a66');
+          if (!pond(x + dx, y + dy) && rand(x * 3 + dx, y * 5 + dy) > 0.55) {
+            const px = x * T + 24 + dx * 19,
+              py = y * T + 24 + dy * 19;
+            g.fillStyle = '#3e6b3f';
+            g.fillRect(px - 4, py - 9, 2, 10);
+            g.fillRect(px, py - 11, 2, 12);
+            g.fillRect(px + 4, py - 8, 2, 9);
+            g.fillStyle = '#6e9950';
+            g.fillRect(px, py - 11, 1, 5);
           }
       }
+
   function ground(c, cam, w, h, now) {
     c.drawImage(terrain, cam.x, cam.y, w, h, 0, 0, w, h);
-    // Live water glints, shore ripples, and drifting fireflies.
-    for (let y = 17; y < 26; y++)
-      for (let x = 1; x < 10; x++)
+    // Small flat shimmer dashes on the pond.
+    for (let y = 16; y < 27; y++)
+      for (let x = 1; x < 12; x++)
         if (pond(x, y)) {
           const sx = x * T - cam.x,
             sy = y * T - cam.y;
           if (sx < -T || sx > w || sy < -T || sy > h) continue;
-          const phase = (now / 1400 + rand(x, y) * 7) % 1;
-          c.strokeStyle = `rgba(190,238,224,${(1 - phase) * 0.32})`;
-          c.lineWidth = 1.2;
-          c.beginPath();
-          c.ellipse(sx + 24, sy + 24, 4 + phase * 18, 1.5 + phase * 4, 0, 0.1, 2.8);
-          c.stroke();
-          const shimmer = Math.sin(now / 480 + x * 4 + y * 6) * 0.5 + 0.5;
-          ellipse(c, sx + 11 + shimmer * 18, sy + 11, 2.5, 1, `rgba(223,250,223,${0.12 + shimmer * 0.23})`);
+          const shift = Math.floor(((now / 90 + x * 7 + y * 13) % 24) + 0);
+          const a = 0.2 + (Math.sin(now / 500 + x * 2 + y * 3) + 1) * 0.12;
+          c.fillStyle = `rgba(196,232,236,${a})`;
+          c.fillRect(sx + 6 + (shift % 12), sy + 16 + ((x + y) % 3) * 8, 10, 2);
+          c.fillRect(sx + 26 - (shift % 10), sy + 34 - ((x + y) % 2) * 10, 7, 2);
         }
-    for (let i = 0; i < 13; i++) {
-      const wx = rand(i, 17) * W * T,
-        wy = rand(i, 23) * H * T;
-      const sx = wx - cam.x + Math.sin(now / 1800 + i) * 8,
-        sy = wy - cam.y + Math.cos(now / 2100 + i) * 9;
-      if (
-        sx < 0 ||
-        sx > w ||
-        sy < 0 ||
-        sy > h ||
-        pond(Math.floor(wx / T), Math.floor(wy / T)) ||
-        Math.floor(wx / T) >= MINE_X
-      )
-        continue;
-      const a = 0.14 + (Math.sin(now / 600 + i * 7) + 1) * 0.14;
-      ellipse(c, sx, sy, 1.6, 1.6, `rgba(245,226,153,${a})`);
-    }
-    const v = c.createRadialGradient(
-      w * 0.5,
-      h * 0.46,
-      Math.min(w, h) * 0.15,
-      w * 0.5,
-      h * 0.46,
-      Math.max(w, h) * 0.72,
-    );
-    v.addColorStop(0, '#071d1700');
-    v.addColorStop(1, '#071b204c');
-    c.fillStyle = v;
-    c.fillRect(0, 0, w, h);
   }
 
   Object.assign(Art, { ground });

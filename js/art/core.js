@@ -16,12 +16,14 @@
   const road = (x, y) => Math.abs(y - 13) <= 1 || (Math.abs(x - 9) <= 1 && y >= 8 && y <= 20);
   const pond = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
   const mountain = (x, y) => x > 27 && y < 12 && rand(x, y) > 0.19;
+  // Must match js/shared/world-state/map.js so art and movement agree.
   const mineWall = (x, y) => {
     if (x < MINE_X) return false;
     if (x >= 37 && x <= 39 && y >= 12 && y <= 14) return false;
     if (x >= 40 && x <= 51 && y >= 5 && y <= 23) return false;
     if (x >= 43 && x <= 48 && y >= 3 && y <= 4) return false;
-    if (x >= 43 && x <= 48 && y >= 24 && y <= 25) return false;
+    if (x >= 43 && x <= 48 && y >= 25 && y <= 26) return false;
+    if ((x === 45 || x === 46) && y === 24) return false;
     return true;
   };
   const ellipse = (c, x, y, rx, ry, color) => {
