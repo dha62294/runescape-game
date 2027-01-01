@@ -26,8 +26,12 @@
     PICKAXES,
     RODS,
     COOK_TIME_MS,
+    SMELT_TIME_MS,
     TOOL_SWING_MS,
     GATHER_WORK,
+    FISHING_GROUNDS,
+    FISHING_SPOT_MOVE_MS,
+    fishCatchMs,
     AREA_OVERWORLD,
     AREA_MINE,
     CAVE_ENTRANCE,
@@ -128,12 +132,17 @@
   }
   const effects = [];
   const peerActions = new Map();
+  const peerFish = new Map();
   const speechBubbles = new Map();
   let activeAction = null,
     previousFrame = Date.now();
-  // Active gathering session on a tree or rock.
+  // Active gathering session on a tree, rock, or fishing spot.
   let gather = null;
-  // Active cooking batch. Each item finishes after COOK_TIME_MS.
+  function endGather(notify = true) {
+    if (gather?.fishing && notify && online()) EmberWorld.fishStop();
+    gather = null;
+  }
+  // Active cooking or smelting batch. Each item finishes after its station time.
   let cookJob = null,
     cookPending = false;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -479,7 +488,7 @@
       state = initial();
       snapVisual();
       target = null;
-      gather = null;
+      endGather(false);
       path = [];
       stopFollowing();
       effects.length = 0;
@@ -649,7 +658,7 @@
     if (m.initial || m.teleport || m.reset) {
       snapVisual();
       target = null;
-      gather = null;
+      endGather(false);
       path = [];
       stopFollowing();
       entryPrimed = false;
@@ -745,7 +754,7 @@
             return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0, ((xp - prev) / (next - prev)) * 100)}%"></div></div></div>`;
           })
           .join('') +
-        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, pond, and deep pool. Trees, rocks, and fishing spots need several swings, and better tools and rods do more work per swing. The deep pool needs a sturdy or steel rod and yields silver trout. Smelt ore into ingots at the furnace, then forge swords and armor at the forge. Mining copper and tin gives bronze ingots; iron ore and coal give iron or steel ingots; silver ore gives silver ingots. You cannot buy armor or swords. Cook fish and trout at the range using logs for fuel. At the range you can choose how many to cook; each item takes 1.8 seconds. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, pond, and deep pool. Trees and rocks need several swings, and better tools do more work per swing. Click a fishing spot once to cast; your line stays out and catches fish until the spot moves or you walk away. Spots move around the pond and deep pool every few seconds, and better rods catch fish faster. The deep pool needs a sturdy or steel rod and yields silver trout. Smelt ore into ingots at the furnace, then forge swords and armor at the forge. Mining copper and tin gives bronze ingots; iron ore and coal give iron or steel ingots; silver ore gives silver ingots. Choose how many to smelt at the furnace; each ingot takes 1.8 seconds, and smelting keeps going if you close the window. You cannot buy armor or swords. Cook fish and trout at the range using logs for fuel. At the range you can choose how many to cook; each item takes 1.8 seconds, and cooking keeps going if you close the window. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
     }
   }
   function toolForNode(o) {
@@ -754,12 +763,46 @@
     const id = state[kind];
     return { kind, id: table[id] ? id : 'training', tool: table[id] || table.training };
   }
-  // Trees, rocks, and fishing spots take several swings. Each swing adds the equipped tool's power.
+  function isFishingNode(o) {
+    return Boolean(o && (o.type === 'fish' || o.type === 'deepfish'));
+  }
+  function fishCatchMsFor(o) {
+    return fishCatchMs(o.type, toolForNode(o).tool);
+  }
+  function fishMoveDelay(type) {
+    const range = FISHING_SPOT_MOVE_MS[type] || FISHING_SPOT_MOVE_MS.fish;
+    return range[0] + Math.random() * (range[1] - range[0]);
+  }
+  // One cast keeps the line out. Fish are caught over time without another throw.
+  function startFishing(o) {
+    const catchMs = fishCatchMsFor(o);
+    gather = { id: o.id, fishing: true, catchMs, nextCatch: Date.now() + catchMs };
+    activeAction = { kind: 'fish', at: Date.now() };
+    if (online()) EmberWorld.gather(o.id);
+  }
+  function catchFishLocal(o) {
+    const cfg = {
+      fish: ['fish', 'fishing', 7, 'Caught a fresh fish.'],
+      deepfish: ['trout', 'fishing', 14, 'Caught a silver trout.'],
+    }[o.type];
+    if (!cfg) return;
+    state.inv[cfg[0]] = (state.inv[cfg[0]] || 0) + 1;
+    exp(cfg[1], cfg[2]);
+    if (state.progress[cfg[0]] !== undefined) state.progress[cfg[0]]++;
+    burst(o.type, o.x, o.y, '+1 ' + itemInfo[cfg[0]][1], false);
+    toast(cfg[3]);
+    updateUI();
+  }
+  // Trees and rocks take several swings. A fishing spot catches fish until the line ends.
   function startGather(o) {
     if (o.type === 'deepfish' && !toolForNode(o).tool.deep) {
-      gather = null;
+      endGather();
       target = null;
       toast('You need a stronger rod to fish in the deep pool.');
+      return;
+    }
+    if (isFishingNode(o)) {
+      startFishing(o);
       return;
     }
     const maxWork = GATHER_WORK[o.type] || 1;
@@ -771,17 +814,31 @@
     const o = findObject(gather.id);
     const t = gameNow();
     if (!o || state.area !== o.area || distance(state, o) > 3 || o.cool > t || keys.size || path.length) {
-      gather = null;
+      endGather();
       return;
     }
     if (o.type === 'deepfish' && !toolForNode(o).tool.deep) {
-      gather = null;
+      endGather();
       toast('You need a stronger rod to fish in the deep pool.');
+      return;
+    }
+    if (gather.fishing) {
+      if (online()) {
+        if (now >= gather.nextCatch) {
+          gather.catchMs = fishCatchMsFor(o);
+          gather.nextCatch = now + gather.catchMs;
+        }
+        return;
+      }
+      if (now < gather.nextCatch) return;
+      gather.catchMs = fishCatchMsFor(o);
+      gather.nextCatch = now + gather.catchMs;
+      catchFishLocal(o);
       return;
     }
     if (now < gather.nextSwing) return;
     gather.nextSwing = now + TOOL_SWING_MS;
-    const animKind = o.type === 'tree' ? 'tree' : o.type === 'fish' || o.type === 'deepfish' ? 'fish' : 'rock';
+    const animKind = o.type === 'tree' ? 'tree' : 'rock';
     activeAction = { kind: animKind, at: Date.now() };
     if (online()) {
       EmberWorld.gather(o.id);
@@ -794,6 +851,49 @@
     if (o.work === 0) {
       gather = null;
       gatherReward(o, t + EmberWorldState.REGROW[o.type]);
+    }
+  }
+  function moveSpotLocal(o, now) {
+    const ground = FISHING_GROUNDS[o.type];
+    if (!ground || !ground.tiles.length) {
+      o.moveAt = now + 5000;
+      return;
+    }
+    const occupied = new Set(
+      objects.filter((x) => x !== o && x.type === o.type).map((x) => `${x.x},${x.y}`),
+    );
+    const choices = ground.tiles.filter(
+      ([x, y]) => (x !== o.x || y !== o.y) && !occupied.has(`${x},${y}`),
+    );
+    if (!choices.length) {
+      o.moveAt = now + 5000;
+      return;
+    }
+    const [x, y] = choices[Math.floor(Math.random() * choices.length)];
+    if (gather?.fishing && gather.id === o.id) {
+      endGather(false);
+      toast('The fishing spot moved.');
+    }
+    if (target === o) {
+      target = null;
+      path = [];
+    }
+    if (hover === o) hover = null;
+    o.x = x;
+    o.y = y;
+    o.moveAt = now + fishMoveDelay(o.type);
+    effects.push({ kind: o.type, x, y, label: '', at: now, life: 700 });
+  }
+  // In solo play the browser moves fishing spots. Online, the server owns them.
+  function updateFishingSpots(now) {
+    if (online()) return;
+    for (const o of objects) {
+      if (!isFishingNode(o)) continue;
+      if (!o.moveAt) {
+        o.moveAt = now + fishMoveDelay(o.type);
+        continue;
+      }
+      if (now >= o.moveAt) moveSpotLocal(o, now);
     }
   }
   function gatherReward(o, cool) {
@@ -1025,9 +1125,15 @@
   function missingMaterial(recipe) {
     return Object.entries(recipe.need || {}).find(([it, n]) => (state.inv[it] || 0) < n);
   }
+  const isBatchStation = (station) => station === 'cooking' || station === 'furnace';
+  const batchWord = (station) => (station === 'furnace' ? 'smelting' : 'cooking');
+  const batchTitle = (station) => (station === 'furnace' ? 'Smelting' : 'Cooking');
+  function stationJobTime(station, recipe) {
+    return Number(recipe?.time) || (station === 'furnace' ? SMELT_TIME_MS : COOK_TIME_MS);
+  }
   function startCookJob(station, id, amount) {
     if (cookJob) {
-      toast('You are already cooking.');
+      toast(`You are already ${batchWord(cookJob.station)}.`);
       return;
     }
     const recipe = recipeById(station, id);
@@ -1039,18 +1145,19 @@
     }
     const want = Math.floor(Number(amount));
     if (!(want >= 1)) {
-      toast('Choose how many to cook.');
+      toast(`Choose how many to ${batchWord(station)}.`);
       return;
     }
     const count = Math.min(want, maxCraftable(recipe), 999);
-    const time = Number(recipe.time) || COOK_TIME_MS;
-    cookJob = { station: 'cooking', recipe: id, remaining: count, total: count, time, nextAt: Date.now() + time };
-    toast(count < want ? `You can only cook ${count} ${recipe.name}.` : `Started cooking ${recipe.name} ×${count}.`);
-    if (shopDialog.open && interiorType === 'cooking') renderInterior();
+    const time = stationJobTime(station, recipe);
+    cookJob = { station, recipe: id, remaining: count, total: count, time, nextAt: Date.now() + time };
+    const word = batchWord(station);
+    toast(count < want ? `You can only ${word} ${count} ${recipe.name}.` : `Started ${word} ${recipe.name} ×${count}.`);
+    if (shopDialog.open && interiorType === station) renderInterior();
   }
   function updateCookProgressUI(now) {
-    if (!cookJob || !shopDialog.open || interiorType !== 'cooking') return;
-    const time = cookJob.time || COOK_TIME_MS;
+    if (!cookJob || !shopDialog.open || interiorType !== cookJob.station) return;
+    const time = cookJob.time || stationJobTime(cookJob.station, null);
     const left = Math.max(0, cookJob.nextAt - now);
     const pct = Math.max(0, Math.min(1, 1 - left / time));
     const fill = document.getElementById('cook-fill');
@@ -1066,19 +1173,20 @@
       updateCookProgressUI(now);
       return;
     }
-    let changed = false;
+    let changedStation = null;
     while (cookJob && now >= cookJob.nextAt) {
-      const recipe = recipeById('cooking', cookJob.recipe);
+      const station = cookJob.station || 'cooking';
+      const recipe = recipeById(station, cookJob.recipe);
       if (!recipe || !recipe.out) {
         cookJob = null;
-        changed = true;
+        changedStation = station;
         break;
       }
+      changedStation = station;
       const missing = missingMaterial(recipe);
       if (missing) {
-        toast(`Cooking stopped: you need more ${itemInfo[missing[0]][1]}.`);
+        toast(`${batchTitle(station)} stopped: you need more ${itemInfo[missing[0]][1]}.`);
         cookJob = null;
-        changed = true;
         break;
       }
       for (const [it, n] of Object.entries(recipe.need)) state.inv[it] -= n;
@@ -1087,25 +1195,25 @@
       worldAction('reward', `+1 ${itemInfo[recipe.out][1]}`);
       cookJob.remaining--;
       if (cookJob.remaining > 0) {
-        cookJob.nextAt += cookJob.time || COOK_TIME_MS;
+        cookJob.nextAt += cookJob.time || stationJobTime(station, recipe);
         toast(`${recipe.verb} +1 ${itemInfo[recipe.out][1]}. ${cookJob.total - cookJob.remaining} / ${cookJob.total} done.`);
       } else {
-        toast(`${recipe.verb} +1 ${itemInfo[recipe.out][1]}. Cooking finished.`);
+        toast(`${recipe.verb} +1 ${itemInfo[recipe.out][1]}. ${batchTitle(station)} finished.`);
         cookJob = null;
       }
       updateUI();
-      changed = true;
     }
-    if (changed && shopDialog.open && interiorType === 'cooking') renderInterior();
+    if (changedStation && shopDialog.open && interiorType === changedStation) renderInterior();
     updateCookProgressUI(now);
   }
   function applyServerCook(m) {
     cookPending = false;
-    const recipe = m && m.active ? recipeById('cooking', m.recipe) : null;
+    const station = m?.station === 'furnace' ? 'furnace' : 'cooking';
+    const recipe = m && m.active ? recipeById(station, m.recipe) : null;
     if (recipe) {
-      const time = Number(m.time) || COOK_TIME_MS;
+      const time = Number(m.time) || stationJobTime(station, recipe);
       cookJob = {
-        station: 'cooking',
+        station,
         recipe: m.recipe,
         remaining: Math.max(1, Math.floor(Number(m.remaining) || 1)),
         total: Math.max(1, Math.floor(Number(m.total) || 1)),
@@ -1115,15 +1223,15 @@
     } else {
       cookJob = null;
     }
-    if (shopDialog.open && interiorType === 'cooking') renderInterior();
+    if (shopDialog.open && isBatchStation(interiorType)) renderInterior();
   }
   function craftRecipe(station, id, count = 1) {
     const recipe = recipeById(station, id);
     if (!recipe) return;
-    if (station === 'cooking') {
+    if (isBatchStation(station)) {
       if (serverOwnsProgress()) {
         if (cookJob || cookPending) {
-          toast('You are already cooking.');
+          toast(cookJob ? `You are already ${batchWord(cookJob.station)}.` : 'You are already busy.');
           return;
         }
         const missing = missingMaterial(recipe);
@@ -1136,7 +1244,7 @@
         qty = Math.min(qty, maxCraftable(recipe), 999);
         cookPending = true;
         EmberWorld.craft(station, id, qty);
-        if (shopDialog.open && interiorType === 'cooking') renderInterior();
+        if (shopDialog.open && interiorType === station) renderInterior();
         return;
       }
       startCookJob(station, id, count);
@@ -1183,12 +1291,12 @@
     const station = interiorType === 'armor' ? 'anvil' : interiorType;
     if (EmberWorldState.RECIPES && EmberWorldState.RECIPES[station]) {
       const list = EmberWorldState.RECIPES[station];
-      const isCooking = station === 'cooking';
+      const isBatch = isBatchStation(station);
       const info = {
         furnace: [
           'THE VILLAGE SMITHY',
           'Furnace',
-          'Smelt ore into ingots. Copper and tin make bronze ingots. Iron ore and coal make iron or steel ingots. Silver ore makes silver ingots.',
+          `Smelt ore into ingots. Copper and tin make bronze ingots. Iron ore and coal make iron or steel ingots. Silver ore makes silver ingots. Choose an amount and press Make. Each ingot takes ${(SMELT_TIME_MS / 1000).toFixed(1)} seconds to smelt.`,
         ],
         anvil: [
           'THE VILLAGE FORGE',
@@ -1204,17 +1312,17 @@
       $('#shop-eyebrow').textContent = info[0];
       $('#shop-title').textContent = info[1];
       $('#shop-sub').textContent = info[2];
-      const job = isCooking && cookJob && cookJob.station === 'cooking' ? cookJob : null;
-      const busy = Boolean(job) || (isCooking && cookPending);
+      const job = isBatch && cookJob && cookJob.station === station ? cookJob : null;
+      const busy = Boolean(job) || (isBatch && cookPending);
       const jobRecipe = job ? list.find((r) => r.id === job.recipe) : null;
       const jobNow = Date.now();
-      const jobTime = job ? job.time || COOK_TIME_MS : COOK_TIME_MS;
+      const jobTime = job ? job.time || stationJobTime(station, jobRecipe) : stationJobTime(station, null);
       const jobPct = job ? Math.max(0, Math.min(1, 1 - Math.max(0, job.nextAt - jobNow) / jobTime)) : 0;
       const status =
         job && jobRecipe
-          ? `<div class="cook-job"><div class="cook-job-head"><span>🔥 Cooking ${itemInfo[jobRecipe.out]?.[1] || jobRecipe.name}…</span><b id="cook-count">${job.total - job.remaining} / ${job.total}</b></div><div class="cook-bar"><div id="cook-fill" style="width:${(jobPct * 100).toFixed(1)}%"></div></div><div class="cook-timer" id="cook-timer">Next one in ${(Math.max(0, job.nextAt - jobNow) / 1000).toFixed(1)}s</div></div>`
-          : isCooking && cookPending
-            ? '<div class="cook-job"><div class="cook-job-head"><span>🔥 Starting cooking…</span></div></div>'
+          ? `<div class="cook-job"><div class="cook-job-head"><span>🔥 ${batchTitle(station)} ${itemInfo[jobRecipe.out]?.[1] || jobRecipe.name}…</span><b id="cook-count">${job.total - job.remaining} / ${job.total}</b></div><div class="cook-bar"><div id="cook-fill" style="width:${(jobPct * 100).toFixed(1)}%"></div></div><div class="cook-timer" id="cook-timer">Next one in ${(Math.max(0, job.nextAt - jobNow) / 1000).toFixed(1)}s</div></div>`
+          : isBatch && cookPending
+            ? `<div class="cook-job"><div class="cook-job-head"><span>🔥 Starting ${batchWord(station)}…</span></div></div>`
             : '';
       const rows = list
         .map((r) => {
@@ -1227,9 +1335,10 @@
           const gain = r.out ? `+1 ${itemInfo[r.out][1]}` : r.name;
           const max = maxCraftable(r);
           let action;
-          if (isCooking) {
-            const label = job && job.recipe === r.id ? 'Cooking…' : busy ? 'Busy' : 'Make';
-            action = `<div class="cook-controls"><input class="cook-qty" type="number" min="1" max="${Math.max(1, max)}" step="1" value="1" inputmode="numeric" data-cookqty="${r.id}" aria-label="Amount of ${r.name} to cook" ${busy || max < 1 ? 'disabled' : ''}><button data-craft="${station}:${r.id}" ${can && !busy ? '' : 'disabled'}>${label}</button></div>`;
+          if (isBatch) {
+            const label = job && job.recipe === r.id ? `${batchTitle(station)}…` : busy ? 'Busy' : 'Make';
+            const inputVerb = station === 'furnace' ? 'smelt' : 'cook';
+            action = `<div class="cook-controls"><input class="cook-qty" type="number" min="1" max="${Math.max(1, max)}" step="1" value="1" inputmode="numeric" data-cookqty="${r.id}" aria-label="Amount of ${r.name} to ${inputVerb}" ${busy || max < 1 ? 'disabled' : ''}><button data-craft="${station}:${r.id}" ${can && !busy ? '' : 'disabled'}>${label}</button></div>`;
           } else {
             action = `<button data-craft="${station}:${r.id}" ${can ? '' : 'disabled'}>${owned ? 'Owned' : 'Make'}</button>`;
           }
@@ -1239,9 +1348,12 @@
       const ingots = ['bronze_bar', 'iron_bar', 'steel_bar', 'silver_bar']
         .map((id) => `${itemInfo[id][0]} ${state.inv[id] || 0} ${itemInfo[id][1].toLowerCase()}`)
         .join(' · ');
-      const footer = isCooking
-        ? `<p class="subtext">You have 🍽️ ${state.inv.cooked_fish || 0} cooked fish and 🥘 ${state.inv.cooked_trout || 0} cooked trout. Cooking keeps going if you close this window. Sell cooked food at the Sell shop.</p>`
-        : `<p class="subtext">Your ingots: ${ingots}. ${station === 'furnace' ? 'Smelt ore into ingots here, then forge gear at the anvil.' : 'Smelt ore into ingots at the furnace, then forge gear here.'} Sell extra ingots at the Sell shop.</p>`;
+      const footer =
+        station === 'cooking'
+          ? `<p class="subtext">You have 🍽️ ${state.inv.cooked_fish || 0} cooked fish and 🥘 ${state.inv.cooked_trout || 0} cooked trout. Cooking keeps going if you close this window. Sell cooked food at the Sell shop.</p>`
+          : station === 'furnace'
+            ? `<p class="subtext">Your ingots: ${ingots}. Smelt ore into ingots here, then forge gear at the anvil. Smelting keeps going if you close this window. Sell extra ingots at the Sell shop.</p>`
+            : `<p class="subtext">Your ingots: ${ingots}. Smelt ore into ingots at the furnace, then forge gear here. Sell extra ingots at the Sell shop.</p>`;
       $('#shop-body').innerHTML = `<div class="section-label">RECIPES</div>${status}${rows}<div class="divider"></div>${footer}`;
       return;
     }
@@ -1276,7 +1388,7 @@
         })
         .join('');
       $('#shop-body').innerHTML =
-        `<div class="section-label">FISHING RODS</div>${rodRows}<div class="divider"></div><p class="subtext">Your rod: ${(RODS[state.rod] || RODS.training).icon} ${(RODS[state.rod] || RODS.training).name} (power ${(RODS[state.rod] || RODS.training).power}). Every catch takes several casts now. Better rods do more work per cast. The deep pool lies south-east of the village and holds silver trout, worth more coins and XP than fresh fish.</p>`;
+        `<div class="section-label">FISHING RODS</div>${rodRows}<div class="divider"></div><p class="subtext">Your rod: ${(RODS[state.rod] || RODS.training).icon} ${(RODS[state.rod] || RODS.training).name} (power ${(RODS[state.rod] || RODS.training).power}). Click a spot once to cast; your line stays out and catches fish until the spot moves or you walk away. Spots move around the pond and deep pool every few seconds. Better rods catch fish faster. The deep pool lies south-east of the village and holds silver trout, worth more coins and XP than fresh fish.</p>`;
     } else if (interiorType === 'food') {
       $('#shop-eyebrow').textContent = 'INSIDE THE FOOD SHOP';
       $('#shop-title').textContent = 'Hearth & Harvest';
@@ -1369,7 +1481,7 @@
         visual.y = 13;
         path = [];
         target = null;
-        gather = null;
+        endGather();
         state.coins = Math.max(0, state.coins - 10);
         toast('You fainted and woke up in Oakmeadow.');
       }
@@ -1492,7 +1604,7 @@
     visual.y = y;
     path = [];
     target = null;
-    gather = null;
+    endGather();
     keys.clear();
     hover = null;
     hoverDog = null;
@@ -1517,7 +1629,7 @@
   }
   function clickWorld(ev) {
     if (authLocked) return;
-    gather = null;
+    endGather();
     hover = null;
     hoverDog = null;
     hoverConure = false;
@@ -1527,6 +1639,8 @@
       scale = dpr * mapZoom(),
       tile = at(pos.x / scale, pos.y / scale, camera());
     if (tile.x < 0 || tile.y < 0 || tile.x >= W || tile.y >= H) return;
+    effects.push({ kind: 'click', x: tile.x, y: tile.y, label: '', at: Date.now(), life: 520 });
+    if (effects.length > 45) effects.shift();
     const door = doorAt(tile.x, tile.y);
     if (door) {
       target = door;
@@ -1680,7 +1794,7 @@
       keys.add(k);
       path = [];
       target = null;
-      gather = null;
+      endGather();
     } else if (['1', '2', '3'].includes(k)) {
       const id = SPELL_KEYS[Number(k) - 1];
       castSpell(id, SPELLS[id].heal ? null : nearestEnemy(SPELLS[id].range || 6));
@@ -1718,7 +1832,7 @@
       keys.add(k);
       path = [];
       target = null;
-      gather = null;
+      endGather();
       hover = null;
       hoverDog = null;
       b.setPointerCapture(e.pointerId);
@@ -1900,6 +2014,31 @@
       ctx.restore();
     }
   }
+  function drawFishingLine(px, py, spot, cam, now) {
+    const tx = spot.x * T - cam.x,
+      ty = spot.y * T - cam.y,
+      sx = px + 37,
+      sy = py + 25,
+      ex = tx + 24,
+      ey = ty + 34 + (reducedMotion.matches ? 0 : Math.sin(now / 330) * 1.5);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(220,244,238,.9)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo((sx + ex) / 2, Math.min(sy, ey) - 16, ex, ey);
+    ctx.stroke();
+    ctx.fillStyle = '#f2d36b';
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(127,217,230,.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey + 3, 6, 2.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   function render(now) {
     if (!cw || !ch) return;
     const cam = camera(),
@@ -2005,16 +2144,27 @@
       else if (o.type === 'furnace') EmberArt.furnace(ctx, x, y, now);
       else if (o.type === 'anvil') EmberArt.anvil(ctx, x, y);
       else if (o.type === 'cooking') EmberArt.cookingRange(ctx, x, y, now);
-      if (gather && gather.id === o.id && GATHER_WORK[o.type] && o.cool <= worldNow) {
-        const maxWork = GATHER_WORK[o.type];
-        const remaining = o.work > 0 ? o.work : maxWork;
-        const pct = Math.max(0, Math.min(1, 1 - remaining / maxWork));
+      if (gather && gather.id === o.id && o.cool <= worldNow) {
         const bx = x + 9,
           by = y - 6;
-        ctx.fillStyle = 'rgba(12,18,14,.85)';
-        ctx.fillRect(bx - 1, by - 1, 32, 6);
-        ctx.fillStyle = '#e6c06e';
-        ctx.fillRect(bx, by, 30 * pct, 4);
+        let pct = -1,
+          barColor = '#e6c06e';
+        if (gather.fishing && isFishingNode(o)) {
+          const total = gather.catchMs || fishCatchMsFor(o);
+          const remaining = Math.max(0, gather.nextCatch - Date.now());
+          pct = Math.max(0, Math.min(1, 1 - remaining / Math.max(1, total)));
+          barColor = '#7fd9e6';
+        } else if (GATHER_WORK[o.type]) {
+          const maxWork = GATHER_WORK[o.type];
+          const remaining = o.work > 0 ? o.work : maxWork;
+          pct = Math.max(0, Math.min(1, 1 - remaining / maxWork));
+        }
+        if (pct >= 0) {
+          ctx.fillStyle = 'rgba(12,18,14,.85)';
+          ctx.fillRect(bx - 1, by - 1, 32, 6);
+          ctx.fillStyle = barColor;
+          ctx.fillRect(bx, by, 30 * pct, 4);
+        }
       }
     }
     if (state.area === AREA_OVERWORLD)
@@ -2069,9 +2219,11 @@
       const act = peerActions.get(peer.id),
         action = act && now - act.at < 700 ? act : null;
       if (act && now - act.at >= 700) peerActions.delete(peer.id);
+      const peerSpot = peerFish.has(peer.id) ? findObject(peerFish.get(peer.id).nodeId) : null;
       EmberArt.person(ctx, px, py, false, now, {
         remote: true,
         moving: Math.abs(peer.visualX - peer.x) + Math.abs(peer.visualY - peer.y) > 0.03,
+        fishing: Boolean(peerSpot),
         action,
         weapon: peer.weapon,
         hairStyle: peer.hairStyle,
@@ -2079,6 +2231,7 @@
         beardStyle: peer.beardStyle,
         armor: peer.armor,
       });
+      if (peerSpot && peerSpot.area === state.area) drawFishingLine(px, py, peerSpot, cam, now);
     }
     if (state.area === AREA_MINE) {
       const px = visual.x * T - cam.x + 24,
@@ -2097,6 +2250,7 @@
     }
     EmberArt.person(ctx, visual.x * T - cam.x, visual.y * T - cam.y, false, now, {
       moving: Math.abs(visual.x - state.x) + Math.abs(visual.y - state.y) > 0.03,
+      fishing: Boolean(gather?.fishing),
       action: activeAction,
       weapon: state.weapon,
       hairStyle: state.hairStyle,
@@ -2104,6 +2258,11 @@
       beardStyle: state.beardStyle,
       armor: state.armor,
     });
+    if (gather?.fishing) {
+      const spot = findObject(gather.id);
+      if (spot && spot.area === state.area)
+        drawFishingLine(visual.x * T - cam.x, visual.y * T - cam.y, spot, cam, now);
+    }
     if (state.area === AREA_OVERWORLD) drawAreaArrows(cam);
     // Health bar above the player model after damage; it fades away after 6 seconds without damage.
     if (state.hp < maxHealthFor(state.xp.health) && state.hp > 0 && Date.now() - lastHurtAt < 6000) {
@@ -2321,6 +2480,25 @@
             ctx.stroke();
           }
         }
+      } else if (e.kind === 'click') {
+        const radius = 7 + p * 3;
+        ctx.lineCap = 'round';
+        const drawClickCross = (color, width) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            ctx.moveTo(x + sx * radius, y + sy * radius);
+            ctx.lineTo(x + sx * (radius - 5), y + sy * (radius - 5));
+          }
+          ctx.stroke();
+        };
+        drawClickCross('rgba(10,20,16,.85)', 4.6);
+        drawClickCross('#ffe6a3', 2.2);
+        ctx.fillStyle = '#fff6d8';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.7 * (1 - p) + 0.6, 0, Math.PI * 2);
+        ctx.fill();
       } else if (e.kind === 'fish') {
         ctx.strokeStyle = '#c4f3e6';
         ctx.lineWidth = 2;
@@ -2490,6 +2668,7 @@
       return;
     }
     updateCooking(now);
+    updateFishingSpots(now);
     if (document.querySelector('#barber-dialog[open],#shop-dialog[open]')) {
       render(now);
       requestAnimationFrame(frame);
@@ -2576,6 +2755,21 @@
     $('#world-message').textContent = 'Playing solo.';
   });
   function applyWorldSnapshot(m) {
+    peerFish.clear();
+    for (const sp of m.spots || []) {
+      const o = findObject(sp.id);
+      if (!o) continue;
+      if (o.x !== sp.x || o.y !== sp.y) {
+        if (gather?.fishing && gather.id === o.id) endGather(false);
+        if (target === o) {
+          target = null;
+          path = [];
+        }
+        if (hover === o) hover = null;
+        o.x = sp.x;
+        o.y = sp.y;
+      }
+    }
     const active = m.nodes || {};
     for (const o of objects) {
       if (o.type === 'trader' || o.type === 'barber') continue;
@@ -2630,6 +2824,43 @@
     } else if (o.area === state.area) {
       burst(o.type, o.x, o.y, '', false);
       peerActions.set(m.by, { kind: o.type, at: Date.now() });
+    }
+  }
+  function applyFishUpdate(m) {
+    if (m.action === 'move') {
+      const o = findObject(m.id);
+      if (!o) return;
+      if (gather?.fishing && gather.id === o.id) endGather(false);
+      if (target === o) {
+        target = null;
+        path = [];
+      }
+      if (hover === o) hover = null;
+      o.x = m.x;
+      o.y = m.y;
+      effects.push({ kind: o.type, x: o.x, y: o.y, label: '', at: Date.now(), life: 700 });
+      return;
+    }
+    if (m.action === 'cast') {
+      if (m.by === EmberWorld.selfId) return;
+      peerFish.set(m.by, { nodeId: m.id, at: Date.now() });
+      peerActions.set(m.by, { kind: 'fish', at: Date.now() });
+      return;
+    }
+    if (m.action === 'stop') {
+      peerFish.delete(m.by);
+      if (m.by === EmberWorld.selfId && gather?.fishing) gather = null;
+      return;
+    }
+    if (m.action === 'catch') {
+      const o = findObject(m.id);
+      if (!o) return;
+      const self = m.by === EmberWorld.selfId;
+      if (self && gather?.fishing && gather.id === o.id) {
+        gather.catchMs = fishCatchMsFor(o);
+        gather.nextCatch = Date.now() + gather.catchMs;
+      }
+      burst(o.type, o.x, o.y, m.label || '', false);
     }
   }
   function applyEnemyUpdate(m) {
@@ -2726,7 +2957,7 @@
     else if (b.dataset.craft) {
       const [station, id] = b.dataset.craft.split(':');
       let count = 1;
-      if (station === 'cooking') {
+      if (isBatchStation(station)) {
         const input = shopBody.querySelector(`[data-cookqty="${id}"]`);
         count = Math.floor(Number(input?.value));
         if (!(count >= 1)) count = 1;
@@ -2757,6 +2988,7 @@
     onCook: applyServerCook,
     onMana: applyServerMana,
     onNode: applyNodeUpdate,
+    onFish: applyFishUpdate,
     onEnemy: applyEnemyUpdate,
     onCast: applyCast,
     onAction: applyAction,
@@ -2767,8 +2999,9 @@
     },
     onReject: (m) => {
       cookPending = false;
+      if (gather?.fishing) endGather(false);
       toast(m.message || 'That action is not available.');
-      if (shopDialog.open && interiorType === 'cooking') renderInterior();
+      if (shopDialog.open && isBatchStation(interiorType)) renderInterior();
       target = null;
     },
     onSessionEnd: (m) => sessionEnded(m.message),

@@ -264,7 +264,8 @@
       ['tree', 'rock', 'fish', 'combat', 'magic'].includes(pose.action.kind) &&
       now - pose.action.at >= 0 &&
       now - pose.action.at < 450;
-    const kind = active ? pose.action.kind : 'combat';
+    const fishing = !trader && pose.fishing && !walking;
+    const kind = active ? pose.action.kind : fishing ? 'fish' : 'combat';
     const actionP = active ? (now - pose.action.at) / 450 : 0;
     const blink = !trader && !pose.preview && now % 4800 < 100;
     const m =
@@ -1839,8 +1840,17 @@
     if (!trader) {
       c.save();
       c.translate(x + 35.6 + swing * 0.55, y + 35.6 + bob);
-      c.rotate(active ? (kind === 'fish' ? -0.4 + actionP * 0.9 : -1.1 + actionP * 2.2) : 0.35);
-      c.scale(active ? 1 : 0.7, active ? 1 : 0.7);
+      c.rotate(
+        active
+          ? kind === 'fish'
+            ? -0.4 + actionP * 0.9
+            : -1.1 + actionP * 2.2
+          : fishing
+            ? 0.16 + Math.sin(now / 650) * 0.035
+            : 0.35,
+      );
+      const toolScale = active ? 1 : fishing ? 0.8 : 0.7;
+      c.scale(toolScale, toolScale);
       handTool(c, kind, pose.weapon);
       c.restore();
     }

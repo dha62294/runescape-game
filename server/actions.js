@@ -17,6 +17,7 @@ const {
   syncPlayerFromProgress,
 } = require('./progress.js');
 const { handleEconomyAction } = require('./economy.js');
+const { startFishing, stopFishing } = require('./fishing.js');
 const {
   REGROW,
   ENEMY_TYPES,
@@ -145,6 +146,11 @@ function handleMessage(p, m) {
       return;
     }
     p.lastMove = now;
+    if (
+      p.fishJob &&
+      (area !== (p.area || AREA_OVERWORLD) || rx !== Math.round(p.x) || ry !== Math.round(p.y))
+    )
+      stopFishing(p);
     p.area = area;
     p.x = Math.round(x * 100) / 100;
     p.y = Math.round(y * 100) / 100;
@@ -162,7 +168,8 @@ function handleMessage(p, m) {
     if (!node) return;
     const now = Date.now();
     const isToolNode = Boolean(GATHER_WORK[node.type]);
-    if (now - p.lastGather < (isToolNode ? 400 : 120)) return;
+    const isFishingSpot = node.type === 'fish' || node.type === 'deepfish';
+    if (now - p.lastGather < (isFishingSpot ? 150 : isToolNode ? 400 : 120)) return;
     if ((node.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) || !inRange(p, node)) {
       send(ws, { type: 'reject', message: 'Move closer to reach that resource.' });
       return;
@@ -181,6 +188,10 @@ function handleMessage(p, m) {
       return;
     }
     p.lastGather = now;
+    if (node.type === 'fish' || node.type === 'deepfish') {
+      startFishing(p, node, now);
+      return;
+    }
     const rule = GATHER_RULES[node.type];
     const s = p.account && p.progress ? p.progress : null;
     if (isToolNode) {
@@ -276,6 +287,7 @@ function handleMessage(p, m) {
           s.x = 9;
           s.y = 13;
           s.coins = Math.max(0, s.coins - 10);
+          stopFishing(p);
           p.area = AREA_OVERWORLD;
           p.x = 9;
           p.y = 13;
@@ -383,6 +395,10 @@ function handleMessage(p, m) {
       });
     }
   }
+  if (m.type === 'fishstop') {
+    stopFishing(p);
+    return;
+  }
   if (m.type === 'use' || m.type === 'shop' || m.type === 'craft' || m.type === 'claim') {
     handleEconomyAction(p, m);
     return;
@@ -395,6 +411,7 @@ function handleMessage(p, m) {
   }
   if (m.type === 'reset') {
     if (!p.account || !p.progress) return;
+    stopFishing(p);
     p.cookJob = null;
     send(ws, { type: 'cook', active: false });
     p.progress = defaultProgress();

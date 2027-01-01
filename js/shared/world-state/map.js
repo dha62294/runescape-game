@@ -116,6 +116,19 @@
     [22, 24],
     [26, 24],
   ];
+  // Water tiles where fishing spots can appear. Spots move between these tiles.
+  const pondTile = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
+  const deepPoolTile = (x, y) => (x - 24) ** 2 / 11 + (y - 23) ** 2 / 2.6 < 1;
+  function waterTiles(test) {
+    const tiles = [];
+    for (let y = 1; y < MAP_HEIGHT - 1; y++)
+      for (let x = 1; x < MINE_START_X - 1; x++) if (test(x, y)) tiles.push([x, y]);
+    return tiles;
+  }
+  const FISHING_GROUNDS = {
+    fish: { area: AREA_OVERWORLD, tiles: waterTiles(pondTile) },
+    deepfish: { area: AREA_OVERWORLD, tiles: waterTiles(deepPoolTile) },
+  };
   // Crafting stations in Oakmeadow: furnace, anvil, and cooking range.
   const STATIONS = [
     { type: 'furnace', x: 5, y: 11, area: AREA_OVERWORLD },
@@ -214,10 +227,12 @@
       ['fish', FISH],
       ['deepfish', DEEP_FISH],
     ]) {
-      for (const [x, y] of coords) {
-        const id = `${type}:${x}:${y}`;
+      const movingSpot = Boolean(FISHING_GROUNDS[type]);
+      coords.forEach(([x, y], index) => {
+        // Moving fishing spots keep a stable id when they change tiles.
+        const id = movingSpot ? `${type}:${index}` : `${type}:${x}:${y}`;
         nodes.set(id, { id, type, x, y, area: areaForX(x), cool: 0, work: GATHER_WORK[type] || 0 });
-      }
+      });
     }
     const enemies = ENEMY_SPAWNS.map((s, id) => {
       const cfg = ENEMY_TYPES[s.type];
@@ -262,6 +277,7 @@
     GEM,
     FISH,
     DEEP_FISH,
+    FISHING_GROUNDS,
     STATIONS,
     SLIMES,
     BATS,

@@ -26,8 +26,16 @@ const {
   AREA_OVERWORLD,
   STATION_NAMES,
   COOK_TIME_MS,
+  SMELT_TIME_MS,
   maxHealthFor,
 } = require('../js/shared/world-state/index.js');
+
+const batchStation = (station) => (station === 'furnace' ? 'furnace' : 'cooking');
+const batchWord = (station) => (station === 'furnace' ? 'smelting' : 'cooking');
+const batchTitle = (station) => (station === 'furnace' ? 'Smelting' : 'Cooking');
+function stationJobTime(station, recipe) {
+  return Number(recipe?.time) || (station === 'furnace' ? SMELT_TIME_MS : COOK_TIME_MS);
+}
 
 function sendCook(p, now = Date.now()) {
   if (!p.account || !p.progress) return;
@@ -36,14 +44,16 @@ function sendCook(p, now = Date.now()) {
     send(p.ws, { type: 'cook', active: false });
     return;
   }
-  const recipe = (RECIPES.cooking || []).find((r) => r.id === job.recipe);
+  const station = batchStation(job.station);
+  const recipe = (RECIPES[station] || []).find((r) => r.id === job.recipe);
   send(p.ws, {
     type: 'cook',
     active: true,
+    station,
     recipe: job.recipe,
     remaining: job.remaining,
     total: job.total,
-    time: job.time || (recipe && recipe.time) || COOK_TIME_MS,
+    time: job.time || stationJobTime(station, recipe),
     nextIn: Math.max(0, job.nextAt - now),
   });
 }
@@ -51,13 +61,14 @@ function sendCook(p, now = Date.now()) {
 function finishCookItem(p, now) {
   const job = p.cookJob;
   if (!job) return;
-  const recipe = (RECIPES.cooking || []).find((r) => r.id === job.recipe);
+  const station = batchStation(job.station);
+  const recipe = (RECIPES[station] || []).find((r) => r.id === job.recipe);
   if (!recipe) {
     p.cookJob = null;
     sendCook(p, now);
     return;
   }
-  const stationDef = STATIONS.find((st) => st.type === 'cooking');
+  const stationDef = STATIONS.find((st) => st.type === station);
   if (
     !stationDef ||
     (p.area || AREA_OVERWORLD) !== stationDef.area ||
@@ -65,7 +76,7 @@ function finishCookItem(p, now) {
   ) {
     p.cookJob = null;
     sendCook(p, now);
-    rejectAction(p, `Cooking stopped: move closer to the ${STATION_NAMES.cooking || 'Cooking range'}.`);
+    rejectAction(p, `${batchTitle(station)} stopped: move closer to the ${STATION_NAMES[station] || 'station'}.`);
     return;
   }
   const s = p.progress;
@@ -73,7 +84,7 @@ function finishCookItem(p, now) {
   if (missing) {
     p.cookJob = null;
     sendCook(p, now);
-    rejectAction(p, `Cooking stopped: you need more ${ITEM_NAMES[missing] || missing}.`);
+    rejectAction(p, `${batchTitle(station)} stopped: you need more ${ITEM_NAMES[missing] || missing}.`);
     return;
   }
   for (const [item, n] of Object.entries(recipe.need)) s.inv[item] -= n;
@@ -84,10 +95,10 @@ function finishCookItem(p, now) {
   const done = job.total - job.remaining;
   const finished = job.remaining <= 0;
   if (finished) p.cookJob = null;
-  else job.nextAt = Math.max(now, job.nextAt + (job.time || COOK_TIME_MS));
+  else job.nextAt = Math.max(now, job.nextAt + (job.time || stationJobTime(station, recipe)));
   sendCook(p, now);
   sendProgress(p, {
-    notice: `${recipe.verb} +${recipe.xp} ${recipe.skill} XP.${finished ? ' Cooking finished.' : ` (${done} / ${job.total})`}`,
+    notice: `${recipe.verb} +${recipe.xp} ${recipe.skill} XP.${finished ? ` ${batchTitle(station)} finished.` : ` (${done} / ${job.total})`}`,
   });
   queueProgressSave(p);
   broadcast({
@@ -215,9 +226,9 @@ function handleEconomyAction(p, m) {
       return;
     }
     const s = p.progress;
-    if (station === 'cooking') {
+    if (station === 'cooking' || station === 'furnace') {
       if (p.cookJob) {
-        rejectAction(p, 'You are already cooking.');
+        rejectAction(p, `You are already ${batchWord(batchStation(p.cookJob.station))}.`);
         return;
       }
       const maxCount = Object.entries(recipe.need).reduce(
@@ -231,10 +242,10 @@ function handleEconomyAction(p, m) {
       let count = Math.floor(Number(m.count) || 1);
       if (!(count >= 1)) count = 1;
       count = Math.min(count, maxCount, 999);
-      const time = Number(recipe.time) || COOK_TIME_MS;
+      const time = stationJobTime(station, recipe);
       p.cookJob = { station, recipe: rid, remaining: count, total: count, time, nextAt: Date.now() + time };
       sendCook(p);
-      sendProgress(p, { notice: `Started cooking ${recipe.name} ×${count}.` });
+      sendProgress(p, { notice: `Started ${batchWord(station)} ${recipe.name} ×${count}.` });
       return;
     }
     if (recipe.weapon) {

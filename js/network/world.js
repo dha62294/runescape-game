@@ -15,6 +15,7 @@ window.EmberWorld = (() => {
     onProgress = () => {},
     onMana = () => {},
     onNode = () => {},
+    onFish = () => {},
     onEnemy = () => {},
     onCast = () => {},
     onAction = () => {},
@@ -129,6 +130,7 @@ window.EmberWorld = (() => {
         changed('Online');
       }
       if (m.type === 'node') onNode(m);
+      if (m.type === 'fish') onFish(m);
       if (m.type === 'enemy') onEnemy(m);
       if (m.type === 'cast') onCast(m);
       if (m.type === 'action') onAction(m);
@@ -173,6 +175,7 @@ window.EmberWorld = (() => {
     onProgress = options.onProgress || onProgress;
     onMana = options.onMana || onMana;
     onNode = options.onNode || onNode;
+    onFish = options.onFish || onFish;
     onEnemy = options.onEnemy || onEnemy;
     onCast = options.onCast || onCast;
     onAction = options.onAction || onAction;
@@ -216,6 +219,7 @@ window.EmberWorld = (() => {
     resetProgress: () => send({ type: 'reset' }),
     move: (x, y, area) => send({ type: 'move', x, y, area }),
     gather: (id) => send({ type: 'gather', id }),
+    fishStop: () => send({ type: 'fishstop' }),
     attack: (id, damage) => send({ type: 'attack', id, damage }),
     cast: (spell, target, level) => send({ type: 'cast', spell, target, level }),
     action: (kind, label) => send({ type: 'action', kind, label }),

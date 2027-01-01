@@ -18,6 +18,7 @@ const {
 } = require('./progress.js');
 const { handleMessage } = require('./actions.js');
 const { tickCooking } = require('./economy.js');
+const { tickFishing, tickFishingSpots } = require('./fishing.js');
 const { ENEMY_TYPES, maxManaFor } = require('../js/shared/world-state/index.js');
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
@@ -82,6 +83,7 @@ wss.on('connection', (ws, session, loaded) => {
     lastChat: 0,
     lastBark: 0,
     cookJob: null,
+    fishJob: null,
   };
   if (account) {
     p.progress = sanitizeProgress(loaded.state);
@@ -130,6 +132,11 @@ wss.on('connection', (ws, session, loaded) => {
 
 function startWorldLoops() {
   setInterval(() => tickCooking(Date.now()), 100).unref();
+  setInterval(() => {
+    const now = Date.now();
+    tickFishing(now);
+    tickFishingSpots(now);
+  }, 200).unref();
   setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(key);

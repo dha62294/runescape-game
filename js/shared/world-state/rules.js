@@ -44,13 +44,21 @@
     iron: { name: 'Iron pickaxe', icon: '⛏️', power: 3, price: 100, desc: 'Faster than bronze.' },
     steel: { name: 'Steel pickaxe', icon: '⛏️', power: 5, price: 200, desc: 'The fastest pickaxe in the shop.' },
   };
-  // Fishing rods. Each cast adds `power` work to a fishing spot.
+  // Fishing rods. Higher `power` means faster catches while the line is out.
   // A rod with `deep: true` is needed for the deep pool.
   const RODS = {
     training: { name: 'Worn rod', icon: '🎣', power: 1, price: 0, deep: false, desc: 'Only strong enough for the village pond.' },
     sturdy: { name: 'Sturdy rod', icon: '🎣', power: 2, price: 45, deep: true, desc: 'Strong enough to fish the deep pool.' },
     steel: { name: 'Steel rod', icon: '🎣', power: 4, price: 140, deep: true, desc: 'The fastest rod in the shop.' },
   };
+  // Seconds between catches while a line is out, and how often spots move.
+  const FISH_CATCH_MS = { fish: 2600, deepfish: 3400 };
+  const FISHING_SPOT_MOVE_MS = { fish: [9000, 15000], deepfish: [12000, 19000] };
+  function fishCatchMs(nodeType, rod) {
+    const base = FISH_CATCH_MS[nodeType] || FISH_CATCH_MS.fish;
+    const power = Math.max(1, Number(rod?.power) || 1);
+    return Math.round(base / Math.sqrt(power));
+  }
   const HAIR_STYLES = {
     short: 'Short',
     long: 'Long',
@@ -90,8 +98,9 @@
     antidragon: { name: 'Anti-dragon armor', icon: '🐉', reduce: 8, desc: 'Reduces damage by 8.' },
   };
   const ACTIONS = ['tree', 'rock', 'fish', 'combat', 'magic', 'heal', 'reward'];
-  // Each cooked item takes this many milliseconds. Shared by the browser and the world server.
+  // Each cooked or smelted item takes this many milliseconds. Shared by the browser and the world server.
   const COOK_TIME_MS = 1800;
+  const SMELT_TIME_MS = 1800;
   // Crafting recipes per station. Shared by the browser and the world server.
   const RECIPES = {
     furnace: [
@@ -262,12 +271,16 @@
     AXES,
     PICKAXES,
     RODS,
+    FISH_CATCH_MS,
+    FISHING_SPOT_MOVE_MS,
+    fishCatchMs,
     HAIR_STYLES,
     HAIR_COLORS,
     BEARD_STYLES,
     ARMORS,
     ACTIONS,
     COOK_TIME_MS,
+    SMELT_TIME_MS,
     RECIPES,
     STATION_NAMES,
     DOGS,

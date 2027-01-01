@@ -38,8 +38,12 @@ function inRange(p, target) {
 
 function worldSnapshot() {
   const now = Date.now();
+  const spots = [...world.nodes.values()]
+    .filter((n) => n.type === 'fish' || n.type === 'deepfish')
+    .map(({ id, type, x, y }) => ({ id, type, x, y }));
   return {
     nodes: Object.fromEntries([...world.nodes.values()].filter((n) => n.cool > now).map((n) => [n.id, n.cool])),
+    spots,
     enemies: world.enemies.map(({ id, type, area, hp, deadUntil }) => ({ id, type, area, hp, deadUntil })),
     t: now,
   };
