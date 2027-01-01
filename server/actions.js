@@ -23,6 +23,9 @@ const {
   SPELLS,
   maxHealthFor,
   WEAPONS,
+  AXES,
+  PICKAXES,
+  GATHER_WORK,
   HAIR_STYLES,
   HAIR_COLORS,
   BEARD_STYLES,
@@ -79,6 +82,17 @@ function handleMessage(p, m) {
       }
       broadcast({ type: 'move', player: publicPlayer(p) });
     }
+  }
+  if (m.type === 'tool') {
+    if (!p.account || !p.progress) return;
+    const kind = String(m.kind || '');
+    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+    const toolId = String(m.id || '');
+    if (!table || !hasKey(table, toolId)) return;
+    const owned = kind === 'axe' ? p.progress.axes : p.progress.pickaxes;
+    if (!owned.includes(toolId)) return;
+    p.progress[kind] = toolId;
+    queueProgressSave(p);
   }
   if (m.type === 'action') {
     const kind = String(m.kind || '');
@@ -146,7 +160,8 @@ function handleMessage(p, m) {
     const node = world.nodes.get(String(m.id || ''));
     if (!node) return;
     const now = Date.now();
-    if (now - p.lastGather < 120) return;
+    const isToolNode = Boolean(GATHER_WORK[node.type]);
+    if (now - p.lastGather < (isToolNode ? 400 : 120)) return;
     if ((node.area || AREA_OVERWORLD) !== (p.area || AREA_OVERWORLD) || !inRange(p, node)) {
       send(ws, { type: 'reject', message: 'Move closer to reach that resource.' });
       return;
@@ -163,22 +178,45 @@ function handleMessage(p, m) {
       return;
     }
     p.lastGather = now;
+    const rule = GATHER_RULES[node.type];
+    const s = p.account && p.progress ? p.progress : null;
+    if (isToolNode) {
+      const kind = node.type === 'tree' ? 'axe' : 'pickaxe';
+      const table = kind === 'axe' ? AXES : PICKAXES;
+      const toolId = s ? s[kind] : 'training';
+      const tool = (s && table[toolId]) || table.training;
+      const maxWork = GATHER_WORK[node.type];
+      if (!(node.work > 0)) node.work = maxWork;
+      node.work = Math.max(0, node.work - tool.power);
+      const done = node.work === 0;
+      let reward = null;
+      if (done) {
+        node.cool = now + REGROW[node.type];
+        if (s && rule) {
+          s.inv[rule.item] = (s.inv[rule.item] || 0) + 1;
+          s.xp[rule.skill] += rule.xp;
+          if (rule.key) s.progress[rule.key] = (s.progress[rule.key] || 0) + 1;
+          s.savedAt = Date.now();
+          reward = { item: rule.item, label: `+1 ${ITEM_NAMES[rule.item]}`, text: rule.text };
+          sendProgress(p);
+          queueProgressSave(p);
+        }
+      }
+      broadcast({ type: 'node', id: node.id, cool: node.cool, work: node.work, maxWork, done, by: id, t: now, reward });
+      return;
+    }
     node.cool = now + REGROW[node.type];
     let reward = null;
-    if (p.account && p.progress) {
-      const rule = GATHER_RULES[node.type];
-      const s = p.progress;
-      if (rule) {
-        s.inv[rule.item] = (s.inv[rule.item] || 0) + 1;
-        s.xp[rule.skill] += rule.xp;
-        if (rule.key) s.progress[rule.key] = (s.progress[rule.key] || 0) + 1;
-        s.savedAt = Date.now();
-        reward = { item: rule.item, label: `+1 ${ITEM_NAMES[rule.item]}`, text: rule.text };
-      }
+    if (s && rule) {
+      s.inv[rule.item] = (s.inv[rule.item] || 0) + 1;
+      s.xp[rule.skill] += rule.xp;
+      if (rule.key) s.progress[rule.key] = (s.progress[rule.key] || 0) + 1;
+      s.savedAt = Date.now();
+      reward = { item: rule.item, label: `+1 ${ITEM_NAMES[rule.item]}`, text: rule.text };
       sendProgress(p);
       queueProgressSave(p);
     }
-    broadcast({ type: 'node', id: node.id, cool: node.cool, by: id, t: now, reward });
+    broadcast({ type: 'node', id: node.id, cool: node.cool, done: true, by: id, t: now, reward });
   }
   if (m.type === 'attack') {
     const e = world.enemies.find((e) => e.id === String(m.id || ''));

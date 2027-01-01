@@ -217,6 +217,7 @@ window.EmberWorld = (() => {
     cast: (spell, target, level) => send({ type: 'cast', spell, target, level }),
     action: (kind, label) => send({ type: 'action', kind, label }),
     weapon: (id) => send({ type: 'weapon', weapon: id }),
+    tool: (kind, id) => send({ type: 'tool', kind, id }),
     appearance: (hairStyle, hairColor, beardStyle, armor) =>
       send({ type: 'appearance', hairStyle, hairColor, beardStyle, armor }),
     chat: (text) => send({ type: 'chat', text }),

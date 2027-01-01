@@ -13,6 +13,8 @@ window.EmberGameData = (() => {
     HAIR_COLORS,
     BEARD_STYLES,
     ARMORS,
+    AXES,
+    PICKAXES,
     AREA_OVERWORLD,
     AREA_MINE,
     CAVE_ENTRY,
@@ -65,6 +67,7 @@ window.EmberGameData = (() => {
     { type: 'armor', name: 'Armor shop', x: 7, y: 10 },
     { type: 'barber', name: 'Barber shop', x: 12, y: 10 },
     { type: 'food', name: 'Food shop', x: 16, y: 10 },
+    { type: 'tools', name: 'Tool shop', x: 20, y: 10 },
   ];
   const buildingAtTile = (x, y) => BUILDINGS.find((b) => x >= b.x && x <= b.x + 1 && y >= b.y && y <= b.y + 1);
   const buildingFronts = (b) => [
@@ -160,6 +163,10 @@ window.EmberGameData = (() => {
     nodes: {},
     weapons: ['training'],
     weapon: 'training',
+    axes: ['training'],
+    axe: 'training',
+    pickaxes: ['training'],
+    pickaxe: 'training',
     armors: ['cloth'],
     armor: 'cloth',
     hairStyle: 'short',
@@ -179,6 +186,10 @@ window.EmberGameData = (() => {
       progress: { ...initial().progress, ...s.progress },
       weapons: Array.isArray(s.weapons) ? s.weapons : ['training'],
       weapon: weaponInfo[s.weapon] ? s.weapon : 'training',
+      axes: Array.isArray(s.axes) ? [...new Set(['training', ...s.axes.filter((id) => AXES[id])])] : ['training'],
+      axe: AXES[s.axe] ? s.axe : 'training',
+      pickaxes: Array.isArray(s.pickaxes) ? [...new Set(['training', ...s.pickaxes.filter((id) => PICKAXES[id])])] : ['training'],
+      pickaxe: PICKAXES[s.pickaxe] ? s.pickaxe : 'training',
       armors: Array.isArray(s.armors) ? [...new Set(['cloth', ...s.armors.filter((id) => ARMORS[id])])] : ['cloth'],
       armor: ARMORS[s.armor] ? s.armor : 'cloth',
       hairStyle: HAIR_STYLES[s.hairStyle] ? s.hairStyle : 'short',
@@ -189,6 +200,8 @@ window.EmberGameData = (() => {
       savedAt: Number(s.savedAt) || 0,
     };
     if (!next.armors.includes(next.armor)) next.armors.push(next.armor);
+    if (!next.axes.includes(next.axe)) next.axes.push(next.axe);
+    if (!next.pickaxes.includes(next.pickaxe)) next.pickaxes.push(next.pickaxe);
     if (next.armed && SPELLS[next.spell]?.heal) next.armed = false;
     const maxHp = maxHealthFor(next.xp.health),
       maxMp = maxManaFor(next.xp.magic);

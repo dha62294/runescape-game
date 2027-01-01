@@ -22,6 +22,10 @@
     HAIR_COLORS,
     BEARD_STYLES,
     ARMORS,
+    AXES,
+    PICKAXES,
+    TOOL_SWING_MS,
+    GATHER_WORK,
     AREA_OVERWORLD,
     AREA_MINE,
     CAVE_ENTRANCE,
@@ -124,6 +128,8 @@
   const speechBubbles = new Map();
   let activeAction = null,
     previousFrame = Date.now();
+  // Active gathering session on a tree or rock.
+  let gather = null;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const isTouch = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches || (window.innerWidth || 0) <= 560);
   const mapZoom = () => (isTouch() ? 0.62 : 1);
@@ -174,7 +180,15 @@
   // Shared landmarks and resource clusters come from js/shared/world-state/ so client and server agree.
   const seedWorld = EmberWorldState.createWorld();
   for (const n of seedWorld.nodes.values())
-    objects.push({ type: n.type, x: n.x, y: n.y, area: n.area, id: n.id, cool: state.nodes?.[n.id] || 0 });
+    objects.push({
+      type: n.type,
+      x: n.x,
+      y: n.y,
+      area: n.area,
+      id: n.id,
+      cool: state.nodes?.[n.id] || 0,
+      work: GATHER_WORK[n.type] || 0,
+    });
   for (const st of EmberWorldState.STATIONS || [])
     objects.push({ type: st.type, x: st.x, y: st.y, area: st.area, id: `${st.type}:${st.x}:${st.y}`, cool: 0 });
   for (const e of seedWorld.enemies) enemies.push({ ...e });
@@ -456,6 +470,7 @@
       state = initial();
       snapVisual();
       target = null;
+      gather = null;
       path = [];
       stopFollowing();
       effects.length = 0;
@@ -621,6 +636,7 @@
     if (m.initial || m.teleport || m.reset) {
       snapVisual();
       target = null;
+      gather = null;
       path = [];
       stopFollowing();
       entryPrimed = false;
@@ -658,7 +674,7 @@
     const c = cv.getContext('2d');
     c.clearRect(0, 0, cv.width, cv.height);
     c.save();
-    c.setTransform(1.9, 0, 0, 1.9, 12, 25);
+    c.setTransform(2.35, 0, 0, 2.35, 0, 9);
     EmberArt.person(c, 4, 3, false, Date.now(), {
       preview: true,
       hairStyle: state.hairStyle,
@@ -683,7 +699,7 @@
           { length: Math.max(0, 16 - Object.keys(itemInfo).length) },
           () => '<div class="slot empty"></div>',
         ).join('');
-      p.innerHTML = `<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length ? `<div class="provision-row">${usable.map((id) => `<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id === 'potion' ? 40 : foodInfo[id].heal} HP)</button>`).join('')}</div>` : ''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${BEARD_STYLES[state.beardStyle]} · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair, beard, and color; the other shops sell armor, food, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce ? `reduces damage by ${ARMORS[state.armor].reduce}` : 'no damage reduction'})</p>${state.weapons.map((id) => `<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon === id ? 'disabled' : ''}>${state.weapon === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}${state.armors.map((id) => `<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor === id ? 'disabled' : ''}>${state.armor === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;
+      p.innerHTML = `<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length ? `<div class="provision-row">${usable.map((id) => `<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id === 'potion' ? 40 : foodInfo[id].heal} HP)</button>`).join('')}</div>` : ''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${BEARD_STYLES[state.beardStyle]} · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair, beard, and color; the other shops sell armor, food, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce ? `reduces damage by ${ARMORS[state.armor].reduce}` : 'no damage reduction'})</p>${state.weapons.map((id) => `<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon === id ? 'disabled' : ''}>${state.weapon === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}${state.armors.map((id) => `<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor === id ? 'disabled' : ''}>${state.armor === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">TOOLS</div><p class="subtext">Axe: ${(AXES[state.axe] || AXES.training).icon} ${(AXES[state.axe] || AXES.training).name} (power ${(AXES[state.axe] || AXES.training).power}) · Pickaxe: ${(PICKAXES[state.pickaxe] || PICKAXES.training).icon} ${(PICKAXES[state.pickaxe] || PICKAXES.training).name} (power ${(PICKAXES[state.pickaxe] || PICKAXES.training).power}). Better tools need fewer swings.</p>${['axe', 'pickaxe'].map((kind) => { const table = kind === 'axe' ? AXES : PICKAXES; return state[kind + 's'].map((id) => { const t = table[id]; return `<div class="shop"><span>${t.icon} ${t.name}<small>Power ${t.power} · ${t.desc}</small></span><button data-equiptool="${kind}:${id}" ${state[kind] === id ? 'disabled' : ''}>${state[kind] === id ? 'Equipped' : 'Equip'}</button></div>`; }).join(''); }).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;
       drawHeroPreview();
     } else if (tab === 'quests') {
       p.innerHTML =
@@ -716,7 +732,43 @@
             return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0, ((xp - prev) / (next - prev)) * 100)}%"></div></div></div>`;
           })
           .join('') +
-        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Smelt ore into bars at the furnace, forge weapons and armor at the anvil, and cook fish at the range using logs for fuel. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Trees and rocks need several swings, and better axes and pickaxes do more work per swing. Smelt ore into bars at the furnace, forge weapons and armor at the anvil, and cook fish at the range using logs for fuel. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+    }
+  }
+  function toolForNode(o) {
+    const kind = o.type === 'tree' ? 'axe' : 'pickaxe';
+    const table = kind === 'axe' ? AXES : PICKAXES;
+    const id = state[kind];
+    return { kind, id: table[id] ? id : 'training', tool: table[id] || table.training };
+  }
+  // Trees and rocks take several swings. Each swing adds the equipped tool's power.
+  function startGather(o) {
+    const maxWork = GATHER_WORK[o.type] || 1;
+    if (o.work === 0 && o.cool <= gameNow()) o.work = maxWork;
+    gather = { id: o.id, nextSwing: Date.now() };
+  }
+  function updateGather(now) {
+    if (!gather) return;
+    const o = findObject(gather.id);
+    const t = gameNow();
+    if (!o || state.area !== o.area || distance(state, o) > 3 || o.cool > t || keys.size || path.length) {
+      gather = null;
+      return;
+    }
+    if (now < gather.nextSwing) return;
+    gather.nextSwing = now + TOOL_SWING_MS;
+    activeAction = { kind: o.type === 'tree' ? 'tree' : 'rock', at: Date.now() };
+    if (online()) {
+      EmberWorld.gather(o.id);
+      return;
+    }
+    const maxWork = GATHER_WORK[o.type] || 1;
+    if (o.work === 0 && o.cool <= t) o.work = maxWork;
+    const { tool } = toolForNode(o);
+    o.work = Math.max(0, o.work - tool.power);
+    if (o.work === 0) {
+      gather = null;
+      gatherReward(o, t + EmberWorldState.REGROW[o.type]);
     }
   }
   function gatherReward(o, cool) {
@@ -734,6 +786,8 @@
     exp(cfg[1], cfg[2]);
     if (state.progress[cfg[0]] !== undefined) state.progress[cfg[0]]++;
     o.cool = cool;
+    o.work = 0;
+    gather = null;
     state.nodes[o.id] = cool;
     burst(o.type, o.x, o.y, '+1 ' + itemInfo[cfg[0]][1]);
     toast(cfg[3]);
@@ -759,6 +813,11 @@
       target = null;
       return;
     }
+    if (GATHER_WORK[o.type]) {
+      target = null;
+      startGather(o);
+      return;
+    }
     if (online()) {
       target = null;
       EmberWorld.gather(o.id);
@@ -772,7 +831,7 @@
     const c = cv.getContext('2d');
     c.clearRect(0, 0, cv.width, cv.height);
     c.save();
-    c.setTransform(2.6, 0, 0, 2.6, 17, 40);
+    c.setTransform(3, 0, 0, 3, 6, 22);
     EmberArt.person(c, 4, 3, false, Date.now(), {
       preview: true,
       hairStyle: state.hairStyle,
@@ -851,6 +910,37 @@
     state.hp = Math.min(maxHp, state.hp + fi.heal);
     worldAction('heal', `+${fi.heal} HP`);
     toast(`Ate ${itemInfo[id][1]}. +${fi.heal} HP`);
+    updateUI();
+  }
+  function equipTool(kind, id) {
+    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+    const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+    if (!table || !table[id] || !state[listKey].includes(id)) return false;
+    state[kind] = id;
+    if (online()) EmberWorld.tool(kind, id);
+    toast(`Equipped ${table[id].name}.`);
+    return true;
+  }
+  function buyShopTool(key) {
+    const [kind, id] = String(key || '').split(':');
+    if (serverOwnsProgress()) {
+      EmberWorld.shop('buytool', `${kind}:${id}`);
+      return;
+    }
+    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+    const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+    const t = table && table[id];
+    if (!t || id === 'training') return;
+    if (state[listKey].includes(id)) return;
+    if (state.coins < t.price) {
+      toast('Not enough coins.');
+      return;
+    }
+    state.coins -= t.price;
+    state[listKey].push(id);
+    state[kind] = id;
+    if (online()) EmberWorld.tool(kind, id);
+    toast(`Bought and equipped ${t.name}.`);
     updateUI();
   }
   function buyShopWeapon(id) {
@@ -1006,7 +1096,25 @@
         `<div class="section-label">RECIPES</div>${rows}<div class="divider"></div><p class="subtext">Your bars: 🧱 ${state.inv.iron_bar || 0} iron · ⚙️ ${state.inv.steel_bar || 0} steel · 🥈 ${state.inv.silver_bar || 0} silver. Sell bars and cooked fish at the Sell shop.</p>`;
       return;
     }
-    if (interiorType === 'armor') {
+    if (interiorType === 'tools') {
+      $('#shop-eyebrow').textContent = 'INSIDE THE TOOL SHED';
+      $('#shop-title').textContent = 'Oak & Ore Tools';
+      $('#shop-sub').textContent =
+        'Axes for woodcutting and pickaxes for mining. Better tools finish each resource in fewer swings. Buying a tool equips it right away.';
+      const toolRows = (kind) => {
+        const table = kind === 'axe' ? AXES : PICKAXES;
+        const ownedList = kind === 'axe' ? state.axes : state.pickaxes;
+        return Object.entries(table)
+          .filter(([id]) => id !== 'training')
+          .map(([id, t]) => {
+            const owned = ownedList.includes(id);
+            return `<div class="shop"><span>${t.icon} ${t.name}<small>Power ${t.power} · ${t.desc}${owned ? ' · Owned' : ''}</small></span><button data-buytool="${kind}:${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${t.price}`}</button></div>`;
+          })
+          .join('');
+      };
+      $('#shop-body').innerHTML =
+        `<div class="section-label">AXES · WOODCUTTING</div>${toolRows('axe')}<div class="divider"></div><div class="section-label">PICKAXES · MINING</div>${toolRows('pickaxe')}<div class="divider"></div><p class="subtext">You start with a worn axe and a worn pickaxe. Each tree and rock needs a set amount of work, and every swing adds your tool's power. Better tools mean fewer swings and faster XP.</p>`;
+    } else if (interiorType === 'armor') {
       $('#shop-eyebrow').textContent = 'INSIDE THE ARMOR SHOP';
       $('#shop-title').textContent = 'Steel & Shield';
       $('#shop-sub').textContent = 'Armor and swords for every adventurer. Buying gear equips it right away.';
@@ -1118,6 +1226,7 @@
         visual.y = 13;
         path = [];
         target = null;
+        gather = null;
         state.coins = Math.max(0, state.coins - 10);
         toast('You fainted and woke up in Oakmeadow.');
       }
@@ -1240,6 +1349,7 @@
     visual.y = y;
     path = [];
     target = null;
+    gather = null;
     keys.clear();
     hover = null;
     hoverDog = null;
@@ -1264,6 +1374,7 @@
   }
   function clickWorld(ev) {
     if (authLocked) return;
+    gather = null;
     hover = null;
     hoverDog = null;
     hoverConure = false;
@@ -1426,6 +1537,7 @@
       keys.add(k);
       path = [];
       target = null;
+      gather = null;
     } else if (['1', '2', '3'].includes(k)) {
       const id = SPELL_KEYS[Number(k) - 1];
       castSpell(id, SPELLS[id].heal ? null : nearestEnemy(SPELLS[id].range || 6));
@@ -1463,6 +1575,7 @@
       keys.add(k);
       path = [];
       target = null;
+      gather = null;
       hover = null;
       hoverDog = null;
       b.setPointerCapture(e.pointerId);
@@ -1528,6 +1641,12 @@
         state.weapon = id;
         EmberWorld.weapon(id);
         toast(`Equipped ${weaponInfo[id].name}.`);
+        renderPanel();
+        save();
+      }
+    } else if (b.dataset.equiptool) {
+      const [kind, id] = b.dataset.equiptool.split(':');
+      if (equipTool(kind, id)) {
         renderPanel();
         save();
       }
@@ -1680,6 +1799,7 @@
         if (b.type === 'barber') EmberArt.barberShop(ctx, bx, by);
         else if (b.type === 'armor') EmberArt.armorShop(ctx, bx, by);
         else if (b.type === 'food') EmberArt.foodShop(ctx, bx, by);
+        else if (b.type === 'tools') EmberArt.toolShop(ctx, bx, by);
         else EmberArt.sellShop(ctx, bx, by);
       }
     if (state.area === AREA_OVERWORLD) {
@@ -1740,6 +1860,17 @@
       else if (o.type === 'furnace') EmberArt.furnace(ctx, x, y, now);
       else if (o.type === 'anvil') EmberArt.anvil(ctx, x, y);
       else if (o.type === 'cooking') EmberArt.cookingRange(ctx, x, y, now);
+      if (gather && gather.id === o.id && GATHER_WORK[o.type] && o.cool <= worldNow) {
+        const maxWork = GATHER_WORK[o.type];
+        const remaining = o.work > 0 ? o.work : maxWork;
+        const pct = Math.max(0, Math.min(1, 1 - remaining / maxWork));
+        const bx = x + 9,
+          by = y - 6;
+        ctx.fillStyle = 'rgba(12,18,14,.85)';
+        ctx.fillRect(bx - 1, by - 1, 32, 6);
+        ctx.fillStyle = '#e6c06e';
+        ctx.fillRect(bx, by, 30 * pct, 4);
+      }
     }
     if (state.area === AREA_OVERWORLD)
       for (const d of dogs) {
@@ -2215,6 +2346,7 @@
     const now = Date.now();
     previousFrame = now;
     updateVisual(now);
+    updateGather(now);
     refreshFollowPath();
     if (now - last >= MOVE_STEP_MS) {
       const k = (...v) => v.some((x) => keys.has(x));
@@ -2299,9 +2431,11 @@
       if (active[o.id]) {
         o.cool = active[o.id];
         state.nodes[o.id] = active[o.id];
+        o.work = 0;
       } else {
         o.cool = 0;
         delete state.nodes[o.id];
+        if (GATHER_WORK[o.type]) o.work = GATHER_WORK[o.type];
       }
     }
     for (const se of m.enemies || []) {
@@ -2317,13 +2451,28 @@
   function applyNodeUpdate(m) {
     const o = findObject(m.id);
     if (!o) return;
-    o.cool = m.cool;
-    state.nodes[m.id] = m.cool;
-    if (m.by === EmberWorld.selfId) {
-      if (serverOwnsProgress() && m.reward) {
-        burst(o.type, o.x, o.y, m.reward.label || '');
-        toast(m.reward.text || 'Gathered a resource.');
-        target = null;
+    const self = m.by === EmberWorld.selfId;
+    if (Number.isFinite(m.work)) o.work = m.work;
+    if (m.cool) {
+      o.cool = m.cool;
+      state.nodes[m.id] = m.cool;
+    }
+    if (!m.done) {
+      if (!self && o.area === state.area) {
+        burst(o.type, o.x, o.y, '', false);
+        peerActions.set(m.by, { kind: o.type, at: Date.now() });
+      }
+      return;
+    }
+    if (self) {
+      gather = null;
+      if (serverOwnsProgress()) {
+        if (m.reward) {
+          o.work = 0;
+          burst(o.type, o.x, o.y, m.reward.label || '');
+          toast(m.reward.text || 'Gathered a resource.');
+          target = null;
+        }
         return;
       }
       gatherReward(o, m.cool);
@@ -2422,6 +2571,7 @@
     if (!b) return;
     if (b.dataset.buyarmor) buyShopArmor(b.dataset.buyarmor);
     else if (b.dataset.buyweapon) buyShopWeapon(b.dataset.buyweapon);
+    else if (b.dataset.buytool) buyShopTool(b.dataset.buytool);
     else if (b.dataset.buyfood) buyFood(b.dataset.buyfood);
     else if (b.dataset.sellitem) sellResource(b.dataset.sellitem);
     else if (b.dataset.craft) {

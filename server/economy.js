@@ -18,6 +18,8 @@ const {
 } = require('./progress.js');
 const {
   ARMORS,
+  AXES,
+  PICKAXES,
   RECIPES,
   STATIONS,
   AREA_OVERWORLD,
@@ -79,6 +81,27 @@ function handleEconomyAction(p, m) {
       sendProgress(p, { notice: `Bought and equipped ${WEAPON_STATS[id].name}.` });
       queueProgressSave(p);
       broadcast({ type: 'move', player: publicPlayer(p) }, ws);
+      return;
+    }
+    if (action === 'buytool') {
+      const [kind, tid] = id.split(':');
+      const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+      if (!table || !hasKey(table, tid) || tid === 'training') return;
+      const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+      const t = table[tid];
+      if (s[listKey].includes(tid)) {
+        rejectAction(p, `You already own the ${t.name}.`);
+        return;
+      }
+      if (s.coins < t.price) {
+        rejectAction(p, 'Not enough coins.');
+        return;
+      }
+      s.coins -= t.price;
+      s[listKey].push(tid);
+      s[kind] = tid;
+      sendProgress(p, { notice: `Bought and equipped ${t.name}.` });
+      queueProgressSave(p);
       return;
     }
     if (action === 'buyarmor') {

@@ -30,6 +30,20 @@
   }
 
   const WEAPONS = ['training', 'bronze', 'iron'];
+  // Axes and pickaxes. Each swing adds `power` work to a tree or rock.
+  const TOOL_SWING_MS = 600;
+  const AXES = {
+    training: { name: 'Worn axe', icon: '🪓', power: 1, price: 0, desc: 'Chipped and slow.' },
+    bronze: { name: 'Bronze axe', icon: '🪓', power: 2, price: 35, desc: 'Faster than the worn axe.' },
+    iron: { name: 'Iron axe', icon: '🪓', power: 3, price: 90, desc: 'Faster than bronze.' },
+    steel: { name: 'Steel axe', icon: '🪓', power: 5, price: 180, desc: 'The fastest axe in the shop.' },
+  };
+  const PICKAXES = {
+    training: { name: 'Worn pickaxe', icon: '⛏️', power: 1, price: 0, desc: 'Chipped and slow.' },
+    bronze: { name: 'Bronze pickaxe', icon: '⛏️', power: 2, price: 40, desc: 'Faster than the worn pickaxe.' },
+    iron: { name: 'Iron pickaxe', icon: '⛏️', power: 3, price: 100, desc: 'Faster than bronze.' },
+    steel: { name: 'Steel pickaxe', icon: '⛏️', power: 5, price: 200, desc: 'The fastest pickaxe in the shop.' },
+  };
   const HAIR_STYLES = {
     short: 'Short',
     long: 'Long',
@@ -175,6 +189,9 @@
     maxHealthFor,
     maxManaFor,
     WEAPONS,
+    TOOL_SWING_MS,
+    AXES,
+    PICKAXES,
     HAIR_STYLES,
     HAIR_COLORS,
     BEARD_STYLES,

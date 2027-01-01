@@ -148,6 +148,8 @@
     [43, 20],
   ];
   const REGROW = { tree: 20000, rock: 20000, fish: 3500, coal: 18000, silver: 22000, gold: 26000, gem: 32000 };
+  // Work needed to harvest a tree or rock. Better tools do more work per swing.
+  const GATHER_WORK = { tree: 8, rock: 8, coal: 10, silver: 12, gold: 14, gem: 16 };
   const SLIME_RESPAWN = 8500;
   const SLIME_MAX_HP = 35;
   const ENEMY_TYPES = {
@@ -195,7 +197,7 @@
     ]) {
       for (const [x, y] of coords) {
         const id = `${type}:${x}:${y}`;
-        nodes.set(id, { id, type, x, y, area: areaForX(x), cool: 0 });
+        nodes.set(id, { id, type, x, y, area: areaForX(x), cool: 0, work: GATHER_WORK[type] || 0 });
       }
     }
     const enemies = ENEMY_SPAWNS.map((s, id) => {
@@ -247,6 +249,7 @@
     BEETLES,
     GHOSTS,
     REGROW,
+    GATHER_WORK,
     SLIME_RESPAWN,
     SLIME_MAX_HP,
     ENEMY_TYPES,

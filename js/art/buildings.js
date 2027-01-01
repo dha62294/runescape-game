@@ -222,6 +222,17 @@
       c.arc(ex - 4, ey + 4, 1.8, 0, 7);
       c.arc(ex + 4, ey + 4, 1.8, 0, 7);
       c.stroke();
+    } else if (cfg.emblem === 'tools') {
+      c.strokeStyle = '#e8d9b0';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(ex - 4, ey + 4);
+      c.lineTo(ex + 4, ey - 4);
+      c.moveTo(ex + 4, ey + 4);
+      c.lineTo(ex - 4, ey - 4);
+      c.stroke();
+      box(c, ex - 4, ey - 3, 3, 3, '#c9d6df', 0.8);
+      box(c, ex + 1, ey - 3, 3, 3, '#c9d6df', 0.8);
     } else {
       c.fillStyle = '#dcb45e';
       c.beginPath();
@@ -380,6 +391,29 @@
     emblem: 'loaf',
   };
 
+  const TOOLS = {
+    style: 'stone',
+    wall: '#b9b3a2',
+    wallShade: '#948d7c',
+    wallLight: '#d6d0be',
+    timber: '#4a3a2a',
+    timberLight: '#6b5640',
+    plinth: '#6f6a5f',
+    plinthShade: '#524e45',
+    roof: '#6c5632',
+    roofDark: '#3c2f1a',
+    roofLight: '#937746',
+    door: '#5c4630',
+    doorDark: '#3e2e1e',
+    doorLight: '#7e6244',
+    glassGlow: '#d8b56c',
+    sign: 'TOOLS',
+    signBg: '#3b3424',
+    signTrim: '#c9b07a',
+    signText: '#f2e0b4',
+    emblem: 'tools',
+  };
+
   // Unused by the map today; kept for the shared trader building look.
   function house(c, x, y) {
     build(c, x, y, { ...SELL, sign: 'TRADING POST', signBg: '#31473b' });
@@ -396,6 +430,9 @@
   function sellShop(c, x, y) {
     build(c, x, y, SELL);
   }
+  function toolShop(c, x, y) {
+    build(c, x, y, TOOLS);
+  }
 
-  Object.assign(Art, { house, barberShop, armorShop, foodShop, sellShop });
+  Object.assign(Art, { house, barberShop, armorShop, foodShop, sellShop, toolShop });
 })(window.EmberArt = window.EmberArt || {}, window.EmberArtCore);

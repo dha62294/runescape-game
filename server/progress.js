@@ -13,6 +13,8 @@ const {
   HAIR_COLORS,
   BEARD_STYLES,
   ARMORS,
+  AXES,
+  PICKAXES,
   AREA_OVERWORLD,
   AREA_MINE,
   CAVE_ENTRY,
@@ -129,6 +131,10 @@ function defaultProgress() {
     nodes: {},
     weapons: ['training'],
     weapon: 'training',
+    axes: ['training'],
+    axe: 'training',
+    pickaxes: ['training'],
+    pickaxe: 'training',
     armors: ['cloth'],
     armor: 'cloth',
     hairStyle: 'short',
@@ -187,9 +193,15 @@ function sanitizeProgress(raw) {
   base.claimed = claimed;
   const weapons = Array.isArray(s.weapons) ? s.weapons.filter((id) => hasKey(WEAPON_STATS, id)) : [];
   base.weapons = [...new Set(['training', ...weapons])];
+  const axes = Array.isArray(s.axes) ? s.axes.filter((id) => hasKey(AXES, id)) : [];
+  base.axes = [...new Set(['training', ...axes])];
+  const pickaxes = Array.isArray(s.pickaxes) ? s.pickaxes.filter((id) => hasKey(PICKAXES, id)) : [];
+  base.pickaxes = [...new Set(['training', ...pickaxes])];
   const armors = Array.isArray(s.armors) ? s.armors.filter((id) => hasKey(ARMORS, id)) : [];
   base.armors = [...new Set(['cloth', ...armors])];
   base.weapon = base.weapons.includes(s.weapon) ? s.weapon : 'training';
+  base.axe = base.axes.includes(s.axe) ? s.axe : 'training';
+  base.pickaxe = base.pickaxes.includes(s.pickaxe) ? s.pickaxe : 'training';
   base.armor = base.armors.includes(s.armor) ? s.armor : 'cloth';
   base.hairStyle = hasKey(HAIR_STYLES, s.hairStyle) ? s.hairStyle : 'short';
   base.hairColor = hasKey(HAIR_COLORS, s.hairColor) ? s.hairColor : 'brown';
