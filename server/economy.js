@@ -4,7 +4,7 @@
 'use strict';
 
 const { hasKey } = require('./config.js');
-const { broadcast, publicPlayer } = require('./state.js');
+const { broadcast, publicPlayer, players, send } = require('./state.js');
 const {
   ITEM_NAMES,
   ITEM_HEAL,
@@ -20,12 +20,97 @@ const {
   ARMORS,
   AXES,
   PICKAXES,
+  RODS,
   RECIPES,
   STATIONS,
   AREA_OVERWORLD,
   STATION_NAMES,
+  COOK_TIME_MS,
   maxHealthFor,
 } = require('../js/shared/world-state/index.js');
+
+function sendCook(p, now = Date.now()) {
+  if (!p.account || !p.progress) return;
+  const job = p.cookJob;
+  if (!job) {
+    send(p.ws, { type: 'cook', active: false });
+    return;
+  }
+  const recipe = (RECIPES.cooking || []).find((r) => r.id === job.recipe);
+  send(p.ws, {
+    type: 'cook',
+    active: true,
+    recipe: job.recipe,
+    remaining: job.remaining,
+    total: job.total,
+    time: job.time || (recipe && recipe.time) || COOK_TIME_MS,
+    nextIn: Math.max(0, job.nextAt - now),
+  });
+}
+
+function finishCookItem(p, now) {
+  const job = p.cookJob;
+  if (!job) return;
+  const recipe = (RECIPES.cooking || []).find((r) => r.id === job.recipe);
+  if (!recipe) {
+    p.cookJob = null;
+    sendCook(p, now);
+    return;
+  }
+  const stationDef = STATIONS.find((st) => st.type === 'cooking');
+  if (
+    !stationDef ||
+    (p.area || AREA_OVERWORLD) !== stationDef.area ||
+    Math.abs(p.x - stationDef.x) + Math.abs(p.y - stationDef.y) > 3
+  ) {
+    p.cookJob = null;
+    sendCook(p, now);
+    rejectAction(p, `Cooking stopped: move closer to the ${STATION_NAMES.cooking || 'Cooking range'}.`);
+    return;
+  }
+  const s = p.progress;
+  const missing = Object.keys(recipe.need).find((item) => !((s.inv[item] | 0) >= recipe.need[item]));
+  if (missing) {
+    p.cookJob = null;
+    sendCook(p, now);
+    rejectAction(p, `Cooking stopped: you need more ${ITEM_NAMES[missing] || missing}.`);
+    return;
+  }
+  for (const [item, n] of Object.entries(recipe.need)) s.inv[item] -= n;
+  if (recipe.out) s.inv[recipe.out] = (s.inv[recipe.out] || 0) + 1;
+  s.xp[recipe.skill] = (s.xp[recipe.skill] || 0) + recipe.xp;
+  s.savedAt = now;
+  job.remaining--;
+  const done = job.total - job.remaining;
+  const finished = job.remaining <= 0;
+  if (finished) p.cookJob = null;
+  else job.nextAt = Math.max(now, job.nextAt + (job.time || COOK_TIME_MS));
+  sendCook(p, now);
+  sendProgress(p, {
+    notice: `${recipe.verb} +${recipe.xp} ${recipe.skill} XP.${finished ? ' Cooking finished.' : ` (${done} / ${job.total})`}`,
+  });
+  queueProgressSave(p);
+  broadcast({
+    type: 'action',
+    by: p.id,
+    kind: 'reward',
+    label: recipe.out ? `+1 ${ITEM_NAMES[recipe.out]}` : recipe.name,
+    x: p.x,
+    y: p.y,
+    t: now,
+  });
+}
+
+function tickCooking(now = Date.now()) {
+  for (const p of players.values()) {
+    if (!p.cookJob) continue;
+    if (!p.account || !p.progress) {
+      p.cookJob = null;
+      continue;
+    }
+    if (now >= p.cookJob.nextAt) finishCookItem(p, now);
+  }
+}
 
 function handleEconomyAction(p, m) {
   const id = p.id;
@@ -63,31 +148,15 @@ function handleEconomyAction(p, m) {
     const action = String(m.action || ''),
       id = String(m.id || '');
     const s = p.progress;
-    if (action === 'buyweapon') {
-      if (!hasKey(WEAPON_STATS, id) || id === 'training') return;
-      if (s.weapons.includes(id)) {
-        rejectAction(p, `You already own the ${WEAPON_STATS[id].name}.`);
-        return;
-      }
-      const price = WEAPON_STATS[id].price;
-      if (s.coins < price) {
-        rejectAction(p, 'Not enough coins.');
-        return;
-      }
-      s.coins -= price;
-      s.weapons.push(id);
-      s.weapon = id;
-      p.weapon = id;
-      sendProgress(p, { notice: `Bought and equipped ${WEAPON_STATS[id].name}.` });
-      queueProgressSave(p);
-      broadcast({ type: 'move', player: publicPlayer(p) }, ws);
+    if (action === 'buyweapon' || action === 'buyarmor') {
+      rejectAction(p, 'Gear is not for sale. Smelt ingots and forge it at the forge.');
       return;
     }
     if (action === 'buytool') {
       const [kind, tid] = id.split(':');
-      const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+      const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : kind === 'rod' ? RODS : null;
       if (!table || !hasKey(table, tid) || tid === 'training') return;
-      const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+      const listKey = kind === 'axe' ? 'axes' : kind === 'pickaxe' ? 'pickaxes' : 'rods';
       const t = table[tid];
       if (s[listKey].includes(tid)) {
         rejectAction(p, `You already own the ${t.name}.`);
@@ -102,25 +171,6 @@ function handleEconomyAction(p, m) {
       s[kind] = tid;
       sendProgress(p, { notice: `Bought and equipped ${t.name}.` });
       queueProgressSave(p);
-      return;
-    }
-    if (action === 'buyarmor') {
-      if (!hasKey(ARMORS, id) || id === 'cloth') return;
-      if (s.armors.includes(id)) {
-        rejectAction(p, `You already own ${ARMORS[id].name}.`);
-        return;
-      }
-      if (s.coins < ARMORS[id].price) {
-        rejectAction(p, 'Not enough coins.');
-        return;
-      }
-      s.coins -= ARMORS[id].price;
-      s.armors.push(id);
-      s.armor = id;
-      p.armor = id;
-      sendProgress(p, { notice: `Bought and equipped ${ARMORS[id].name}.` });
-      queueProgressSave(p);
-      broadcast({ type: 'move', player: publicPlayer(p) }, ws);
       return;
     }
     if (action === 'buyfood') {
@@ -165,6 +215,28 @@ function handleEconomyAction(p, m) {
       return;
     }
     const s = p.progress;
+    if (station === 'cooking') {
+      if (p.cookJob) {
+        rejectAction(p, 'You are already cooking.');
+        return;
+      }
+      const maxCount = Object.entries(recipe.need).reduce(
+        (best, [item, n]) => Math.min(best, Math.floor((s.inv[item] | 0) / n)),
+        Infinity,
+      );
+      if (!(maxCount >= 1)) {
+        rejectAction(p, 'You need more materials.');
+        return;
+      }
+      let count = Math.floor(Number(m.count) || 1);
+      if (!(count >= 1)) count = 1;
+      count = Math.min(count, maxCount, 999);
+      const time = Number(recipe.time) || COOK_TIME_MS;
+      p.cookJob = { station, recipe: rid, remaining: count, total: count, time, nextAt: Date.now() + time };
+      sendCook(p);
+      sendProgress(p, { notice: `Started cooking ${recipe.name} ×${count}.` });
+      return;
+    }
     if (recipe.weapon) {
       if (!hasKey(WEAPON_STATS, recipe.weapon)) return;
       if (s.weapons.includes(recipe.weapon)) {
@@ -247,4 +319,4 @@ function handleEconomyAction(p, m) {
   }
 }
 
-module.exports = { handleEconomyAction };
+module.exports = { handleEconomyAction, tickCooking, sendCook };

@@ -25,6 +25,7 @@ const {
   WEAPONS,
   AXES,
   PICKAXES,
+  RODS,
   GATHER_WORK,
   HAIR_STYLES,
   HAIR_COLORS,
@@ -86,10 +87,10 @@ function handleMessage(p, m) {
   if (m.type === 'tool') {
     if (!p.account || !p.progress) return;
     const kind = String(m.kind || '');
-    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
+    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : kind === 'rod' ? RODS : null;
     const toolId = String(m.id || '');
     if (!table || !hasKey(table, toolId)) return;
-    const owned = kind === 'axe' ? p.progress.axes : p.progress.pickaxes;
+    const owned = kind === 'axe' ? p.progress.axes : kind === 'pickaxe' ? p.progress.pickaxes : p.progress.rods;
     if (!owned.includes(toolId)) return;
     p.progress[kind] = toolId;
     queueProgressSave(p);
@@ -173,7 +174,9 @@ function handleMessage(p, m) {
           ? `This tree regrows in ${seconds}s.`
           : node.type === 'fish'
             ? `The fishing spot is available again in ${seconds}s.`
-            : `This ore regrows in ${seconds}s.`;
+            : node.type === 'deepfish'
+              ? `The deep pool is available again in ${seconds}s.`
+              : `This ore regrows in ${seconds}s.`;
       send(ws, { type: 'reject', message });
       return;
     }
@@ -181,10 +184,14 @@ function handleMessage(p, m) {
     const rule = GATHER_RULES[node.type];
     const s = p.account && p.progress ? p.progress : null;
     if (isToolNode) {
-      const kind = node.type === 'tree' ? 'axe' : 'pickaxe';
-      const table = kind === 'axe' ? AXES : PICKAXES;
+      const kind = node.type === 'tree' ? 'axe' : node.type === 'fish' || node.type === 'deepfish' ? 'rod' : 'pickaxe';
+      const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : RODS;
       const toolId = s ? s[kind] : 'training';
       const tool = (s && table[toolId]) || table.training;
+      if (node.type === 'deepfish' && !tool.deep) {
+        send(ws, { type: 'reject', message: 'You need a stronger rod to fish in the deep pool.' });
+        return;
+      }
       const maxWork = GATHER_WORK[node.type];
       if (!(node.work > 0)) node.work = maxWork;
       node.work = Math.max(0, node.work - tool.power);
@@ -388,6 +395,8 @@ function handleMessage(p, m) {
   }
   if (m.type === 'reset') {
     if (!p.account || !p.progress) return;
+    p.cookJob = null;
+    send(ws, { type: 'cook', active: false });
     p.progress = defaultProgress();
     syncPlayerFromProgress(p);
     sendProgress(p, { initial: true, notice: 'A new adventure begins.' });

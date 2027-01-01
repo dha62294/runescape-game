@@ -68,6 +68,15 @@
     [29, 16],
     [33, 18],
   ];
+  // Copper and tin rocks on the ridge. Smelt one of each into a bronze ingot.
+  const COPPER = [
+    [25, 6],
+    [27, 15],
+  ];
+  const TIN = [
+    [27, 6],
+    [31, 16],
+  ];
   const COAL = [
     [42, 7],
     [46, 8],
@@ -99,6 +108,13 @@
     [6, 19],
     [8, 21],
     [6, 23],
+  ];
+  // Silver trout live in the deep pool south-east of the village. A sturdy rod is needed.
+  const DEEP_FISH = [
+    [22, 22],
+    [26, 22],
+    [22, 24],
+    [26, 24],
   ];
   // Crafting stations in Oakmeadow: furnace, anvil, and cooking range.
   const STATIONS = [
@@ -147,9 +163,9 @@
     [50, 11],
     [43, 20],
   ];
-  const REGROW = { tree: 20000, rock: 20000, fish: 3500, coal: 18000, silver: 22000, gold: 26000, gem: 32000 };
-  // Work needed to harvest a tree or rock. Better tools do more work per swing.
-  const GATHER_WORK = { tree: 8, rock: 8, coal: 10, silver: 12, gold: 14, gem: 16 };
+  const REGROW = { tree: 20000, rock: 20000, copper: 18000, tin: 18000, fish: 3500, deepfish: 6500, coal: 18000, silver: 22000, gold: 26000, gem: 32000 };
+  // Work needed to harvest a resource. Better tools and rods do more work per swing.
+  const GATHER_WORK = { tree: 8, rock: 8, copper: 8, tin: 8, coal: 10, silver: 12, gold: 14, gem: 16, fish: 6, deepfish: 12 };
   const SLIME_RESPAWN = 8500;
   const SLIME_MAX_HP = 35;
   const ENEMY_TYPES = {
@@ -189,11 +205,14 @@
     for (const [type, coords] of [
       ['tree', TREES],
       ['rock', ROCKS],
+      ['copper', COPPER],
+      ['tin', TIN],
       ['coal', COAL],
       ['silver', SILVER],
       ['gold', GOLD],
       ['gem', GEM],
       ['fish', FISH],
+      ['deepfish', DEEP_FISH],
     ]) {
       for (const [x, y] of coords) {
         const id = `${type}:${x}:${y}`;
@@ -235,11 +254,14 @@
     mineWall,
     TREES,
     ROCKS,
+    COPPER,
+    TIN,
     COAL,
     SILVER,
     GOLD,
     GEM,
     FISH,
+    DEEP_FISH,
     STATIONS,
     SLIMES,
     BATS,

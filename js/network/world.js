@@ -18,6 +18,7 @@ window.EmberWorld = (() => {
     onEnemy = () => {},
     onCast = () => {},
     onAction = () => {},
+    onCook = () => {},
     onChat = () => {},
     onBark = () => {},
     onReject = () => {},
@@ -131,6 +132,7 @@ window.EmberWorld = (() => {
       if (m.type === 'enemy') onEnemy(m);
       if (m.type === 'cast') onCast(m);
       if (m.type === 'action') onAction(m);
+      if (m.type === 'cook') onCook(m);
       if (m.type === 'chat') onChat(m);
       if (m.type === 'bark') onBark(m);
       if (m.type === 'reject') onReject(m);
@@ -174,6 +176,7 @@ window.EmberWorld = (() => {
     onEnemy = options.onEnemy || onEnemy;
     onCast = options.onCast || onCast;
     onAction = options.onAction || onAction;
+    onCook = options.onCook || onCook;
     onChat = options.onChat || onChat;
     onBark = options.onBark || onBark;
     onReject = options.onReject || onReject;
@@ -207,7 +210,7 @@ window.EmberWorld = (() => {
     },
     use: (item) => send({ type: 'use', item }),
     shop: (action, id) => send({ type: 'shop', action, id }),
-    craft: (station, recipe) => send({ type: 'craft', station, recipe }),
+    craft: (station, recipe, count) => send({ type: 'craft', station, recipe, count }),
     claim: (id) => send({ type: 'claim', id }),
     loadout: (spell, armed) => send({ type: 'loadout', spell, armed }),
     resetProgress: () => send({ type: 'reset' }),

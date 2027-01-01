@@ -15,6 +15,7 @@ const {
   ARMORS,
   AXES,
   PICKAXES,
+  RODS,
   AREA_OVERWORLD,
   AREA_MINE,
   CAVE_ENTRY,
@@ -28,57 +29,73 @@ const SKILL_KEYS = ['woodcutting', 'mining', 'fishing', 'smithing', 'cooking', '
 const ITEM_KEYS = [
   'wood',
   'ore',
+  'copper',
+  'tin',
   'coal',
   'silver',
   'gold',
   'gem',
   'fish',
+  'trout',
   'potion',
   'bread',
   'cheese',
   'stew',
   'iron_bar',
   'steel_bar',
+  'bronze_bar',
   'silver_bar',
   'cooked_fish',
+  'cooked_trout',
 ];
 const PROGRESS_KEYS = ['wood', 'ore', 'slime', 'goblin', 'silver', 'magic', 'gold'];
 const ITEM_NAMES = {
   wood: 'Oak log',
   ore: 'Iron ore',
+  copper: 'Copper ore',
+  tin: 'Tin ore',
   coal: 'Coal',
   silver: 'Silver ore',
   gold: 'Gold ore',
   gem: 'Gem',
   fish: 'Fresh fish',
+  trout: 'Silver trout',
   potion: 'Health potion',
   bread: 'Bread',
   cheese: 'Cheese',
   stew: 'Hearty stew',
-  iron_bar: 'Iron bar',
-  steel_bar: 'Steel bar',
-  silver_bar: 'Silver bar',
+  bronze_bar: 'Bronze ingot',
+  iron_bar: 'Iron ingot',
+  steel_bar: 'Steel ingot',
+  silver_bar: 'Silver ingot',
   cooked_fish: 'Cooked fish',
+  cooked_trout: 'Cooked trout',
 };
-const ITEM_HEAL = { potion: 40, bread: 15, cheese: 25, stew: 45, cooked_fish: 20 };
+const ITEM_HEAL = { potion: 40, bread: 15, cheese: 25, stew: 45, cooked_fish: 20, cooked_trout: 35 };
 const FOOD_PRICES = { potion: 25, bread: 8, cheese: 14, stew: 30 };
 const SELL_PRICES = {
   wood: 7,
   ore: 12,
+  copper: 10,
+  tin: 10,
   coal: 18,
   silver: 28,
   gold: 45,
   gem: 70,
   fish: 9,
+  trout: 24,
+  bronze_bar: 24,
   iron_bar: 32,
   steel_bar: 48,
   silver_bar: 38,
   cooked_fish: 16,
+  cooked_trout: 38,
 };
 const WEAPON_STATS = {
-  training: { name: 'Training sword', bonus: 0, price: 0 },
-  bronze: { name: 'Bronze sword', bonus: 5, price: 45 },
-  iron: { name: 'Iron sword', bonus: 10, price: 95 },
+  training: { name: 'Training sword', bonus: 0 },
+  bronze: { name: 'Bronze sword', bonus: 5 },
+  iron: { name: 'Iron sword', bonus: 10 },
+  steel: { name: 'Steel sword', bonus: 16 },
 };
 const QUEST_RULES = {
   wood: { need: 5, reward: 30 },
@@ -92,11 +109,14 @@ const QUEST_RULES = {
 const GATHER_RULES = {
   tree: { item: 'wood', skill: 'woodcutting', xp: 8, key: 'wood', text: 'Chopped an oak log.' },
   rock: { item: 'ore', skill: 'mining', xp: 10, key: 'ore', text: 'Mined iron ore.' },
+  copper: { item: 'copper', skill: 'mining', xp: 8, key: null, text: 'Mined copper ore.' },
+  tin: { item: 'tin', skill: 'mining', xp: 8, key: null, text: 'Mined tin ore.' },
   coal: { item: 'coal', skill: 'mining', xp: 14, key: null, text: 'Mined coal.' },
   silver: { item: 'silver', skill: 'mining', xp: 18, key: 'silver', text: 'Mined silver ore.' },
   gold: { item: 'gold', skill: 'mining', xp: 24, key: 'gold', text: 'Mined gold ore.' },
   gem: { item: 'gem', skill: 'mining', xp: 30, key: null, text: 'Mined a gem.' },
   fish: { item: 'fish', skill: 'fishing', xp: 7, key: null, text: 'Caught a fresh fish.' },
+  deepfish: { item: 'trout', skill: 'fishing', xp: 14, key: null, text: 'Caught a silver trout.' },
 };
 
 function defaultProgress() {
@@ -110,19 +130,24 @@ function defaultProgress() {
     inv: {
       wood: 0,
       ore: 0,
+      copper: 0,
+      tin: 0,
       coal: 0,
       silver: 0,
       gold: 0,
       gem: 0,
       fish: 0,
+      trout: 0,
       potion: 2,
       bread: 1,
       cheese: 0,
       stew: 0,
+      bronze_bar: 0,
       iron_bar: 0,
       steel_bar: 0,
       silver_bar: 0,
       cooked_fish: 0,
+      cooked_trout: 0,
     },
     xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
     progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0, gold: 0 },
@@ -135,6 +160,8 @@ function defaultProgress() {
     axe: 'training',
     pickaxes: ['training'],
     pickaxe: 'training',
+    rods: ['training'],
+    rod: 'training',
     armors: ['cloth'],
     armor: 'cloth',
     hairStyle: 'short',
@@ -197,11 +224,14 @@ function sanitizeProgress(raw) {
   base.axes = [...new Set(['training', ...axes])];
   const pickaxes = Array.isArray(s.pickaxes) ? s.pickaxes.filter((id) => hasKey(PICKAXES, id)) : [];
   base.pickaxes = [...new Set(['training', ...pickaxes])];
+  const rods = Array.isArray(s.rods) ? s.rods.filter((id) => hasKey(RODS, id)) : [];
+  base.rods = [...new Set(['training', ...rods])];
   const armors = Array.isArray(s.armors) ? s.armors.filter((id) => hasKey(ARMORS, id)) : [];
   base.armors = [...new Set(['cloth', ...armors])];
   base.weapon = base.weapons.includes(s.weapon) ? s.weapon : 'training';
   base.axe = base.axes.includes(s.axe) ? s.axe : 'training';
   base.pickaxe = base.pickaxes.includes(s.pickaxe) ? s.pickaxe : 'training';
+  base.rod = base.rods.includes(s.rod) ? s.rod : 'training';
   base.armor = base.armors.includes(s.armor) ? s.armor : 'cloth';
   base.hairStyle = hasKey(HAIR_STYLES, s.hairStyle) ? s.hairStyle : 'short';
   base.hairColor = hasKey(HAIR_COLORS, s.hairColor) ? s.hairColor : 'brown';

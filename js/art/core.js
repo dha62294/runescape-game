@@ -15,6 +15,7 @@
   };
   const road = (x, y) => Math.abs(y - 13) <= 1 || (Math.abs(x - 9) <= 1 && y >= 8 && y <= 20);
   const pond = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
+  const deepPool = (x, y) => (x - 24) ** 2 / 11 + (y - 23) ** 2 / 2.6 < 1;
   const mountain = (x, y) => x > 27 && y < 12 && rand(x, y) > 0.19;
   // Must match js/shared/world-state/map.js so art and movement agree.
   const mineWall = (x, y) => {
@@ -41,6 +42,6 @@
     c.fill();
   };
 
-  root.EmberArtCore = { T, W, H, MINE_X, rand, road, pond, mountain, mineWall, ellipse, poly };
+  root.EmberArtCore = { T, W, H, MINE_X, rand, road, pond, deepPool, mountain, mineWall, ellipse, poly };
   root.EmberArt = root.EmberArt || {};
 })(window);

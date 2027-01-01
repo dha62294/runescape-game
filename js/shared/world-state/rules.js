@@ -29,7 +29,7 @@
     return BASE_MANA + MANA_PER_LEVEL * levelFromXp(magicXp);
   }
 
-  const WEAPONS = ['training', 'bronze', 'iron'];
+  const WEAPONS = ['training', 'bronze', 'iron', 'steel'];
   // Axes and pickaxes. Each swing adds `power` work to a tree or rock.
   const TOOL_SWING_MS = 600;
   const AXES = {
@@ -43,6 +43,13 @@
     bronze: { name: 'Bronze pickaxe', icon: '⛏️', power: 2, price: 40, desc: 'Faster than the worn pickaxe.' },
     iron: { name: 'Iron pickaxe', icon: '⛏️', power: 3, price: 100, desc: 'Faster than bronze.' },
     steel: { name: 'Steel pickaxe', icon: '⛏️', power: 5, price: 200, desc: 'The fastest pickaxe in the shop.' },
+  };
+  // Fishing rods. Each cast adds `power` work to a fishing spot.
+  // A rod with `deep: true` is needed for the deep pool.
+  const RODS = {
+    training: { name: 'Worn rod', icon: '🎣', power: 1, price: 0, deep: false, desc: 'Only strong enough for the village pond.' },
+    sturdy: { name: 'Sturdy rod', icon: '🎣', power: 2, price: 45, deep: true, desc: 'Strong enough to fish the deep pool.' },
+    steel: { name: 'Steel rod', icon: '🎣', power: 4, price: 140, deep: true, desc: 'The fastest rod in the shop.' },
   };
   const HAIR_STYLES = {
     short: 'Short',
@@ -76,48 +83,80 @@
     wizard: 'Wizard beard',
   };
   const ARMORS = {
-    cloth: { name: 'Traveler garb', icon: '🧥', reduce: 0, price: 0, desc: 'Simple cloth. No damage reduction.' },
-    leather: { name: 'Leather armor', icon: '🦺', reduce: 2, price: 45, desc: 'Reduces damage by 2.' },
-    iron: { name: 'Iron armor', icon: '🛡️', reduce: 4, price: 95, desc: 'Reduces damage by 4.' },
-    steel: { name: 'Steel armor', icon: '🛡️', reduce: 6, price: 160, desc: 'Reduces damage by 6.' },
-    antidragon: { name: 'Anti-dragon armor', icon: '🐉', reduce: 8, price: 260, desc: 'Reduces damage by 8.' },
+    cloth: { name: 'Traveler garb', icon: '🧥', reduce: 0, desc: 'Simple cloth. No damage reduction.' },
+    leather: { name: 'Leather armor', icon: '🦺', reduce: 2, desc: 'Reduces damage by 2.' },
+    iron: { name: 'Iron armor', icon: '🛡️', reduce: 4, desc: 'Reduces damage by 4.' },
+    steel: { name: 'Steel armor', icon: '🛡️', reduce: 6, desc: 'Reduces damage by 6.' },
+    antidragon: { name: 'Anti-dragon armor', icon: '🐉', reduce: 8, desc: 'Reduces damage by 8.' },
   };
   const ACTIONS = ['tree', 'rock', 'fish', 'combat', 'magic', 'heal', 'reward'];
+  // Each cooked item takes this many milliseconds. Shared by the browser and the world server.
+  const COOK_TIME_MS = 1800;
   // Crafting recipes per station. Shared by the browser and the world server.
   const RECIPES = {
     furnace: [
       {
+        id: 'bronze_bar',
+        name: 'Bronze ingot',
+        icon: '🥉',
+        need: { copper: 1, tin: 1 },
+        out: 'bronze_bar',
+        xp: 8,
+        skill: 'smithing',
+        verb: 'Smelted a bronze ingot.',
+      },
+      {
         id: 'iron_bar',
-        name: 'Iron bar',
+        name: 'Iron ingot',
         icon: '🧱',
         need: { ore: 1, coal: 1 },
         out: 'iron_bar',
         xp: 12,
         skill: 'smithing',
-        verb: 'Smelted an iron bar.',
+        verb: 'Smelted an iron ingot.',
       },
       {
         id: 'steel_bar',
-        name: 'Steel bar',
+        name: 'Steel ingot',
         icon: '⚙️',
         need: { ore: 1, coal: 2 },
         out: 'steel_bar',
         xp: 18,
         skill: 'smithing',
-        verb: 'Smelted a steel bar.',
+        verb: 'Smelted a steel ingot.',
       },
       {
         id: 'silver_bar',
-        name: 'Silver bar',
+        name: 'Silver ingot',
         icon: '🥈',
         need: { silver: 1 },
         out: 'silver_bar',
         xp: 10,
         skill: 'smithing',
-        verb: 'Smelted a silver bar.',
+        verb: 'Smelted a silver ingot.',
       },
     ],
     anvil: [
+      {
+        id: 'leather_armor',
+        name: 'Leather armor',
+        icon: '🦺',
+        need: { wood: 2 },
+        armor: 'leather',
+        xp: 12,
+        skill: 'smithing',
+        verb: 'Crafted leather armor from oak bark.',
+      },
+      {
+        id: 'bronze_sword',
+        name: 'Bronze sword',
+        icon: '⚔️',
+        need: { bronze_bar: 2 },
+        weapon: 'bronze',
+        xp: 20,
+        skill: 'smithing',
+        verb: 'Forged a bronze sword.',
+      },
       {
         id: 'iron_sword',
         name: 'Iron sword',
@@ -127,6 +166,16 @@
         xp: 25,
         skill: 'smithing',
         verb: 'Forged an iron sword.',
+      },
+      {
+        id: 'steel_sword',
+        name: 'Steel sword',
+        icon: '⚔️',
+        need: { steel_bar: 2 },
+        weapon: 'steel',
+        xp: 35,
+        skill: 'smithing',
+        verb: 'Forged a steel sword.',
       },
       {
         id: 'iron_armor',
@@ -148,6 +197,16 @@
         skill: 'smithing',
         verb: 'Forged steel armor.',
       },
+      {
+        id: 'antidragon_armor',
+        name: 'Anti-dragon armor',
+        icon: '🐉',
+        need: { steel_bar: 3, silver_bar: 2, gem: 1 },
+        armor: 'antidragon',
+        xp: 60,
+        skill: 'smithing',
+        verb: 'Forged anti-dragon armor.',
+      },
     ],
     cooking: [
       {
@@ -160,9 +219,19 @@
         skill: 'cooking',
         verb: 'Cooked a fish over the range.',
       },
+      {
+        id: 'cooked_trout',
+        name: 'Cooked trout',
+        icon: '🥘',
+        need: { trout: 1, wood: 1 },
+        out: 'cooked_trout',
+        xp: 18,
+        skill: 'cooking',
+        verb: 'Cooked a silver trout over the range.',
+      },
     ],
   };
-  const STATION_NAMES = { furnace: 'Furnace', anvil: 'Anvil', cooking: 'Cooking range' };
+  const STATION_NAMES = { furnace: 'Furnace', anvil: 'Forge', cooking: 'Cooking range' };
   const DOGS = [
     { id: 'louie', name: 'Louie', coat: 'white', x: 11, y: 12 },
     { id: 'china', name: 'China', coat: 'lightBlack', x: 6, y: 12 },
@@ -192,11 +261,13 @@
     TOOL_SWING_MS,
     AXES,
     PICKAXES,
+    RODS,
     HAIR_STYLES,
     HAIR_COLORS,
     BEARD_STYLES,
     ARMORS,
     ACTIONS,
+    COOK_TIME_MS,
     RECIPES,
     STATION_NAMES,
     DOGS,

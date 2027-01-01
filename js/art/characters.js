@@ -78,7 +78,8 @@
       ellipse(c, 0, -23, 8, 8, glow);
       ellipse(c, 0, -23, 3, 3, '#e9fbff');
     } else {
-      const blade = weapon === 'iron' ? '#dce9e9' : weapon === 'bronze' ? '#ca9570' : '#c1a276';
+      const blade =
+        weapon === 'steel' ? '#eef6f8' : weapon === 'iron' ? '#dce9e9' : weapon === 'bronze' ? '#ca9570' : '#c1a276';
       // Leather grip with wrap and steel pommel.
       c.strokeStyle = '#6d4a30';
       c.lineWidth = 3;

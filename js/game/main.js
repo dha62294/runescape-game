@@ -24,6 +24,8 @@
     ARMORS,
     AXES,
     PICKAXES,
+    RODS,
+    COOK_TIME_MS,
     TOOL_SWING_MS,
     GATHER_WORK,
     AREA_OVERWORLD,
@@ -35,6 +37,7 @@
     MINE_GATE,
     areaTileAllowed,
   } = EmberWorldState;
+  const TOOL_TABLES = { axe: AXES, pickaxe: PICKAXES, rod: RODS };
 
   // ── Loaded game modules ──────────────────────────────────────────────────────
   const {
@@ -130,6 +133,9 @@
     previousFrame = Date.now();
   // Active gathering session on a tree or rock.
   let gather = null;
+  // Active cooking batch. Each item finishes after COOK_TIME_MS.
+  let cookJob = null,
+    cookPending = false;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const isTouch = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches || (window.innerWidth || 0) <= 560);
   const mapZoom = () => (isTouch() ? 0.62 : 1);
@@ -138,7 +144,7 @@
   function burst(kind, x, y, label = '', showAction = true) {
     effects.push({ kind, x, y, label, at: Date.now(), life: kind === 'combat' ? 660 : 900 });
     if (effects.length > 45) effects.shift();
-    const animKind = MINE_ORES.includes(kind) ? 'rock' : kind;
+    const animKind = MINE_ORES.includes(kind) ? 'rock' : kind === 'deepfish' ? 'fish' : kind;
     if (showAction && ['tree', 'rock', 'fish', 'combat', 'magic'].includes(animKind))
       activeAction = { kind: animKind, at: Date.now() };
   }
@@ -154,6 +160,7 @@
   };
   const road = (x, y) => Math.abs(y - 13) <= 1 || (Math.abs(x - 9) <= 1 && y >= 8 && y <= 20);
   const pond = (x, y) => (x - 5) ** 2 / 15 + (y - 21) ** 2 / 9 < 1;
+  const deepPool = (x, y) => (x - 24) ** 2 / 11 + (y - 23) ** 2 / 2.6 < 1;
   const mountain = (x, y) => x > 27 && y < 12 && rand(x, y) > 0.19;
   const caveEntrance = { type: 'cave-entrance', x: CAVE_ENTRANCE.x, y: CAVE_ENTRANCE.y, area: AREA_OVERWORLD };
   const caveExit = { type: 'cave-exit', x: CAVE_EXIT.x, y: CAVE_EXIT.y, area: AREA_MINE };
@@ -171,9 +178,11 @@
   const behindGate = () => state.area === AREA_MINE && state.y > MINE_GATE.y;
   const blocked = (x, y) => {
     if (!areaTileAllowed(state.area, x, y)) return true;
-    if (state.area === AREA_OVERWORLD && (pond(x, y) || Boolean(buildingAtTile(x, y)))) return true;
+    if (state.area === AREA_OVERWORLD && (pond(x, y) || deepPool(x, y) || Boolean(buildingAtTile(x, y)))) return true;
     if (isGateTile(x, y) && !gateOpen()) return true;
-    return objects.some((o) => o.area === state.area && o.x === x && o.y === y && o.type !== 'fish');
+    return objects.some(
+      (o) => o.area === state.area && o.x === x && o.y === y && o.type !== 'fish' && o.type !== 'deepfish',
+    );
   };
   const isObject = (o) => 'cool' in o;
   const isEnemy = (e) => 'deadUntil' in e;
@@ -623,6 +632,10 @@
   }
   function applyServerProgress(m) {
     const oldXp = { ...state.xp };
+    if (m.initial || m.reset) {
+      cookJob = null;
+      cookPending = false;
+    }
     const next = hydrateState({ ...m.state, nodes: { ...(state.nodes || {}) } });
     if (!(m.initial || m.teleport || m.reset)) {
       next.x = state.x;
@@ -699,7 +712,7 @@
           { length: Math.max(0, 16 - Object.keys(itemInfo).length) },
           () => '<div class="slot empty"></div>',
         ).join('');
-      p.innerHTML = `<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length ? `<div class="provision-row">${usable.map((id) => `<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id === 'potion' ? 40 : foodInfo[id].heal} HP)</button>`).join('')}</div>` : ''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${BEARD_STYLES[state.beardStyle]} · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair, beard, and color; the other shops sell armor, food, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce ? `reduces damage by ${ARMORS[state.armor].reduce}` : 'no damage reduction'})</p>${state.weapons.map((id) => `<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon === id ? 'disabled' : ''}>${state.weapon === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}${state.armors.map((id) => `<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor === id ? 'disabled' : ''}>${state.armor === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">TOOLS</div><p class="subtext">Axe: ${(AXES[state.axe] || AXES.training).icon} ${(AXES[state.axe] || AXES.training).name} (power ${(AXES[state.axe] || AXES.training).power}) · Pickaxe: ${(PICKAXES[state.pickaxe] || PICKAXES.training).icon} ${(PICKAXES[state.pickaxe] || PICKAXES.training).name} (power ${(PICKAXES[state.pickaxe] || PICKAXES.training).power}). Better tools need fewer swings.</p>${['axe', 'pickaxe'].map((kind) => { const table = kind === 'axe' ? AXES : PICKAXES; return state[kind + 's'].map((id) => { const t = table[id]; return `<div class="shop"><span>${t.icon} ${t.name}<small>Power ${t.power} · ${t.desc}</small></span><button data-equiptool="${kind}:${id}" ${state[kind] === id ? 'disabled' : ''}>${state[kind] === id ? 'Equipped' : 'Equip'}</button></div>`; }).join(''); }).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;
+      p.innerHTML = `<div class="eyebrow">YOUR ADVENTURE</div><h2>Inventory</h2><p class="subtext">Everything you've collected on the road.</p><div class="inventory-grid">${slots}</div>${usable.length ? `<div class="provision-row">${usable.map((id) => `<button data-eat="${id}">Use ${itemInfo[id][1]} (+${id === 'potion' ? 40 : foodInfo[id].heal} HP)</button>`).join('')}</div>` : ''}<div class="divider"></div><div class="section-label">APPEARANCE</div><div class="hero-card"><canvas id="hero-preview" width="130" height="124" aria-label="Character preview"></canvas><div class="hero-card-info"><strong>${HAIR_STYLES[state.hairStyle]} hair · ${BEARD_STYLES[state.beardStyle]} · ${HAIR_COLORS[state.hairColor].name}</strong><span>${ARMORS[state.armor].icon} ${ARMORS[state.armor].name}</span><small>Changes show on your character right away.</small></div></div><p class="subtext">Step on either stone square in front of a shop door to enter. The barber changes hair, beard, and color; the forge makes armor and swords from ingots; the other shops sell food, rods, and buy your resources.</p><div class="divider"></div><div class="section-label">EQUIPMENT</div><p class="subtext">Weapon: ${weaponInfo[state.weapon].icon} ${weaponInfo[state.weapon].name} (+${weaponInfo[state.weapon].bonus} damage)<br>Armor: ${ARMORS[state.armor].icon} ${ARMORS[state.armor].name} (${ARMORS[state.armor].reduce ? `reduces damage by ${ARMORS[state.armor].reduce}` : 'no damage reduction'})</p>${state.weapons.map((id) => `<div class="shop"><span>${weaponInfo[id].icon} ${weaponInfo[id].name}<small>+${weaponInfo[id].bonus} combat damage</small></span><button data-equip="${id}" ${state.weapon === id ? 'disabled' : ''}>${state.weapon === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}${state.armors.map((id) => `<div class="shop"><span>${ARMORS[id].icon} ${ARMORS[id].name}<small>${ARMORS[id].desc}</small></span><button data-equiparmor="${id}" ${state.armor === id ? 'disabled' : ''}>${state.armor === id ? 'Equipped' : 'Equip'}</button></div>`).join('')}<div class="divider"></div><div class="section-label">TOOLS & RODS</div><p class="subtext">Axe: ${(AXES[state.axe] || AXES.training).icon} ${(AXES[state.axe] || AXES.training).name} (power ${(AXES[state.axe] || AXES.training).power}) · Pickaxe: ${(PICKAXES[state.pickaxe] || PICKAXES.training).icon} ${(PICKAXES[state.pickaxe] || PICKAXES.training).name} (power ${(PICKAXES[state.pickaxe] || PICKAXES.training).power}) · Rod: ${(RODS[state.rod] || RODS.training).icon} ${(RODS[state.rod] || RODS.training).name} (power ${(RODS[state.rod] || RODS.training).power}). Better tools and rods need fewer swings.</p>${['axe', 'pickaxe', 'rod'].map((kind) => { const table = TOOL_TABLES[kind]; return state[kind + 's'].map((id) => { const t = table[id]; return `<div class="shop"><span>${t.icon} ${t.name}<small>Power ${t.power} · ${t.desc}</small></span><button data-equiptool="${kind}:${id}" ${state[kind] === id ? 'disabled' : ''}>${state[kind] === id ? 'Equipped' : 'Equip'}</button></div>`; }).join(''); }).join('')}<div class="divider"></div><div class="section-label">ADVENTURER</div><div class="stat-row"><span>🛡 Armor</span><b>${ARMORS[state.armor].name}</b></div><div class="stat-row"><span>⚔ Creatures defeated</span><b>${state.kills}</b></div><div class="stat-row"><span>✦ Quests completed</span><b>${state.claimed.length} / ${quests.length}</b></div><div class="stat-row"><span>◈ Gold coins</span><b>${state.coins}</b></div><div class="divider"></div><p class="subtext">Tip: click a resource or creature on the map to walk there and interact.</p>`;
       drawHeroPreview();
     } else if (tab === 'quests') {
       p.innerHTML =
@@ -732,17 +745,23 @@
             return `<div class="skill"><div class="skill-top"><span>${skillIcons[id]} ${name}</span><b>Lv. ${l}</b></div><div class="skill-track"><div style="width:${Math.max(0, ((xp - prev) / (next - prev)) * 100)}%"></div></div></div>`;
           })
           .join('') +
-        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, and pond. Trees and rocks need several swings, and better axes and pickaxes do more work per swing. Smelt ore into bars at the furnace, forge weapons and armor at the anvil, and cook fish at the range using logs for fuel. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
+        `<div class="divider"></div><p class="subtext">Gather from the forest, ridge, pond, and deep pool. Trees, rocks, and fishing spots need several swings, and better tools and rods do more work per swing. The deep pool needs a sturdy or steel rod and yields silver trout. Smelt ore into ingots at the furnace, then forge swords and armor at the forge. Mining copper and tin gives bronze ingots; iron ore and coal give iron or steel ingots; silver ore gives silver ingots. You cannot buy armor or swords. Cook fish and trout at the range using logs for fuel. At the range you can choose how many to cook; each item takes 1.8 seconds. Fight slimes, bats, goblins, and skeletons — taking damage trains Health, and each Health level raises your maximum health. Casting spells trains Magic, and each Magic level raises your maximum mana.</p>`;
     }
   }
   function toolForNode(o) {
-    const kind = o.type === 'tree' ? 'axe' : 'pickaxe';
-    const table = kind === 'axe' ? AXES : PICKAXES;
+    const kind = o.type === 'tree' ? 'axe' : o.type === 'fish' || o.type === 'deepfish' ? 'rod' : 'pickaxe';
+    const table = TOOL_TABLES[kind];
     const id = state[kind];
     return { kind, id: table[id] ? id : 'training', tool: table[id] || table.training };
   }
-  // Trees and rocks take several swings. Each swing adds the equipped tool's power.
+  // Trees, rocks, and fishing spots take several swings. Each swing adds the equipped tool's power.
   function startGather(o) {
+    if (o.type === 'deepfish' && !toolForNode(o).tool.deep) {
+      gather = null;
+      target = null;
+      toast('You need a stronger rod to fish in the deep pool.');
+      return;
+    }
     const maxWork = GATHER_WORK[o.type] || 1;
     if (o.work === 0 && o.cool <= gameNow()) o.work = maxWork;
     gather = { id: o.id, nextSwing: Date.now() };
@@ -755,9 +774,15 @@
       gather = null;
       return;
     }
+    if (o.type === 'deepfish' && !toolForNode(o).tool.deep) {
+      gather = null;
+      toast('You need a stronger rod to fish in the deep pool.');
+      return;
+    }
     if (now < gather.nextSwing) return;
     gather.nextSwing = now + TOOL_SWING_MS;
-    activeAction = { kind: o.type === 'tree' ? 'tree' : 'rock', at: Date.now() };
+    const animKind = o.type === 'tree' ? 'tree' : o.type === 'fish' || o.type === 'deepfish' ? 'fish' : 'rock';
+    activeAction = { kind: animKind, at: Date.now() };
     if (online()) {
       EmberWorld.gather(o.id);
       return;
@@ -775,11 +800,14 @@
     const cfg = {
       tree: ['wood', 'woodcutting', 8, 'Chopped an oak log.'],
       rock: ['ore', 'mining', 10, 'Mined iron ore.'],
+      copper: ['copper', 'mining', 8, 'Mined copper ore.'],
+      tin: ['tin', 'mining', 8, 'Mined tin ore.'],
       coal: ['coal', 'mining', 14, 'Mined coal.'],
       silver: ['silver', 'mining', 18, 'Mined silver ore.'],
       gold: ['gold', 'mining', 24, 'Mined gold ore.'],
       gem: ['gem', 'mining', 30, 'Mined a gem.'],
       fish: ['fish', 'fishing', 7, 'Caught a fresh fish.'],
+      deepfish: ['trout', 'fishing', 14, 'Caught a silver trout.'],
     }[o.type];
     if (!cfg) return;
     state.inv[cfg[0]]++;
@@ -808,7 +836,9 @@
           ? `This tree regrows in ${seconds}s.`
           : o.type === 'fish'
             ? `The fishing spot is available again in ${seconds}s.`
-            : `This ore regrows in ${seconds}s.`,
+            : o.type === 'deepfish'
+              ? `The deep pool is available again in ${seconds}s.`
+              : `This ore regrows in ${seconds}s.`,
       );
       target = null;
       return;
@@ -913,8 +943,8 @@
     updateUI();
   }
   function equipTool(kind, id) {
-    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
-    const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+    const table = TOOL_TABLES[kind];
+    const listKey = kind + 's';
     if (!table || !table[id] || !state[listKey].includes(id)) return false;
     state[kind] = id;
     if (online()) EmberWorld.tool(kind, id);
@@ -927,8 +957,8 @@
       EmberWorld.shop('buytool', `${kind}:${id}`);
       return;
     }
-    const table = kind === 'axe' ? AXES : kind === 'pickaxe' ? PICKAXES : null;
-    const listKey = kind === 'axe' ? 'axes' : 'pickaxes';
+    const table = TOOL_TABLES[kind];
+    const listKey = kind + 's';
     const t = table && table[id];
     if (!t || id === 'training') return;
     if (state[listKey].includes(id)) return;
@@ -941,42 +971,6 @@
     state[kind] = id;
     if (online()) EmberWorld.tool(kind, id);
     toast(`Bought and equipped ${t.name}.`);
-    updateUI();
-  }
-  function buyShopWeapon(id) {
-    if (serverOwnsProgress()) {
-      EmberWorld.shop('buyweapon', id);
-      return;
-    }
-    const w = weaponInfo[id];
-    if (!w || state.weapons.includes(id)) return;
-    if (state.coins < w.price) {
-      toast('Not enough coins.');
-      return;
-    }
-    state.coins -= w.price;
-    state.weapons.push(id);
-    state.weapon = id;
-    EmberWorld.weapon(id);
-    toast(`Bought and equipped ${w.name}.`);
-    updateUI();
-  }
-  function buyShopArmor(id) {
-    if (serverOwnsProgress()) {
-      EmberWorld.shop('buyarmor', id);
-      return;
-    }
-    const a = ARMORS[id];
-    if (!a || state.armors.includes(id)) return;
-    if (state.coins < a.price) {
-      toast('Not enough coins.');
-      return;
-    }
-    state.coins -= a.price;
-    state.armors.push(id);
-    state.armor = id;
-    if (online()) EmberWorld.appearance(state.hairStyle, state.hairColor, state.beardStyle, state.armor);
-    toast(`Bought and equipped ${a.name}.`);
     updateUI();
   }
   function buyFood(id) {
@@ -1020,13 +1014,138 @@
     toast(`Sold ${itemInfo[id][1]} for ${sellPrices[id]} coins.`);
     updateUI();
   }
-  function craftRecipe(station, id) {
+  function recipeById(station, id) {
+    return ((EmberWorldState.RECIPES || {})[station] || []).find((r) => r.id === id);
+  }
+  function maxCraftable(recipe) {
+    let max = Infinity;
+    for (const [it, n] of Object.entries(recipe.need || {})) max = Math.min(max, Math.floor((state.inv[it] || 0) / n));
+    return Number.isFinite(max) ? max : 1;
+  }
+  function missingMaterial(recipe) {
+    return Object.entries(recipe.need || {}).find(([it, n]) => (state.inv[it] || 0) < n);
+  }
+  function startCookJob(station, id, amount) {
+    if (cookJob) {
+      toast('You are already cooking.');
+      return;
+    }
+    const recipe = recipeById(station, id);
+    if (!recipe) return;
+    const missing = missingMaterial(recipe);
+    if (missing) {
+      toast(`You need more materials: ${itemInfo[missing[0]][1]}.`);
+      return;
+    }
+    const want = Math.floor(Number(amount));
+    if (!(want >= 1)) {
+      toast('Choose how many to cook.');
+      return;
+    }
+    const count = Math.min(want, maxCraftable(recipe), 999);
+    const time = Number(recipe.time) || COOK_TIME_MS;
+    cookJob = { station: 'cooking', recipe: id, remaining: count, total: count, time, nextAt: Date.now() + time };
+    toast(count < want ? `You can only cook ${count} ${recipe.name}.` : `Started cooking ${recipe.name} ×${count}.`);
+    if (shopDialog.open && interiorType === 'cooking') renderInterior();
+  }
+  function updateCookProgressUI(now) {
+    if (!cookJob || !shopDialog.open || interiorType !== 'cooking') return;
+    const time = cookJob.time || COOK_TIME_MS;
+    const left = Math.max(0, cookJob.nextAt - now);
+    const pct = Math.max(0, Math.min(1, 1 - left / time));
+    const fill = document.getElementById('cook-fill');
+    if (fill) fill.style.width = `${(pct * 100).toFixed(1)}%`;
+    const timer = document.getElementById('cook-timer');
+    if (timer) timer.textContent = left > 0 ? `Next one in ${(left / 1000).toFixed(1)}s` : 'Finishing…';
+    const count = document.getElementById('cook-count');
+    if (count) count.textContent = `${cookJob.total - cookJob.remaining} / ${cookJob.total}`;
+  }
+  function updateCooking(now) {
+    if (!cookJob) return;
+    if (serverOwnsProgress()) {
+      updateCookProgressUI(now);
+      return;
+    }
+    let changed = false;
+    while (cookJob && now >= cookJob.nextAt) {
+      const recipe = recipeById('cooking', cookJob.recipe);
+      if (!recipe || !recipe.out) {
+        cookJob = null;
+        changed = true;
+        break;
+      }
+      const missing = missingMaterial(recipe);
+      if (missing) {
+        toast(`Cooking stopped: you need more ${itemInfo[missing[0]][1]}.`);
+        cookJob = null;
+        changed = true;
+        break;
+      }
+      for (const [it, n] of Object.entries(recipe.need)) state.inv[it] -= n;
+      state.inv[recipe.out] = (state.inv[recipe.out] || 0) + 1;
+      exp(recipe.skill, recipe.xp);
+      worldAction('reward', `+1 ${itemInfo[recipe.out][1]}`);
+      cookJob.remaining--;
+      if (cookJob.remaining > 0) {
+        cookJob.nextAt += cookJob.time || COOK_TIME_MS;
+        toast(`${recipe.verb} +1 ${itemInfo[recipe.out][1]}. ${cookJob.total - cookJob.remaining} / ${cookJob.total} done.`);
+      } else {
+        toast(`${recipe.verb} +1 ${itemInfo[recipe.out][1]}. Cooking finished.`);
+        cookJob = null;
+      }
+      updateUI();
+      changed = true;
+    }
+    if (changed && shopDialog.open && interiorType === 'cooking') renderInterior();
+    updateCookProgressUI(now);
+  }
+  function applyServerCook(m) {
+    cookPending = false;
+    const recipe = m && m.active ? recipeById('cooking', m.recipe) : null;
+    if (recipe) {
+      const time = Number(m.time) || COOK_TIME_MS;
+      cookJob = {
+        station: 'cooking',
+        recipe: m.recipe,
+        remaining: Math.max(1, Math.floor(Number(m.remaining) || 1)),
+        total: Math.max(1, Math.floor(Number(m.total) || 1)),
+        time,
+        nextAt: Date.now() + Math.max(0, Number(m.nextIn) || 0),
+      };
+    } else {
+      cookJob = null;
+    }
+    if (shopDialog.open && interiorType === 'cooking') renderInterior();
+  }
+  function craftRecipe(station, id, count = 1) {
+    const recipe = recipeById(station, id);
+    if (!recipe) return;
+    if (station === 'cooking') {
+      if (serverOwnsProgress()) {
+        if (cookJob || cookPending) {
+          toast('You are already cooking.');
+          return;
+        }
+        const missing = missingMaterial(recipe);
+        if (missing) {
+          toast(`You need more materials: ${itemInfo[missing[0]][1]}.`);
+          return;
+        }
+        let qty = Math.floor(Number(count) || 1);
+        if (!(qty >= 1)) qty = 1;
+        qty = Math.min(qty, maxCraftable(recipe), 999);
+        cookPending = true;
+        EmberWorld.craft(station, id, qty);
+        if (shopDialog.open && interiorType === 'cooking') renderInterior();
+        return;
+      }
+      startCookJob(station, id, count);
+      return;
+    }
     if (serverOwnsProgress()) {
       EmberWorld.craft(station, id);
       return;
     }
-    const recipe = ((EmberWorldState.RECIPES || {})[station] || []).find((r) => r.id === id);
-    if (!recipe) return;
     if (recipe.weapon && state.weapons.includes(recipe.weapon)) {
       toast(`You already own the ${weaponInfo[recipe.weapon].name}.`);
       return;
@@ -1061,25 +1180,42 @@
     if (shopDialog.open && interiorType) renderInterior();
   }
   function renderInterior() {
-    if (EmberWorldState.RECIPES && EmberWorldState.RECIPES[interiorType]) {
-      const station = interiorType,
-        list = EmberWorldState.RECIPES[station];
+    const station = interiorType === 'armor' ? 'anvil' : interiorType;
+    if (EmberWorldState.RECIPES && EmberWorldState.RECIPES[station]) {
+      const list = EmberWorldState.RECIPES[station];
+      const isCooking = station === 'cooking';
       const info = {
         furnace: [
           'THE VILLAGE SMITHY',
           'Furnace',
-          'Smelt ore into bars. Each bar trains Smithing. Iron ore comes from the ridge and coal from the Deep Mine.',
+          'Smelt ore into ingots. Copper and tin make bronze ingots. Iron ore and coal make iron or steel ingots. Silver ore makes silver ingots.',
         ],
-        anvil: ['THE VILLAGE SMITHY', 'Anvil', 'Forge bars into weapons and armor. Forged gear is yours to equip.'],
+        anvil: [
+          'THE VILLAGE FORGE',
+          'Forge',
+          'Forge smelted ingots into swords and armor. Leather armor uses two oak logs. Forged gear equips right away.',
+        ],
         cooking: [
           'THE VILLAGE HEARTH',
           'Cooking range',
-          'Cook raw fish into filling meals. Each fish needs one oak log for the fire.',
+          `Cook raw fish into filling meals. Each fish needs one oak log for the fire. Choose an amount and press Make. Each item takes ${(COOK_TIME_MS / 1000).toFixed(1)} seconds to cook.`,
         ],
       }[station];
       $('#shop-eyebrow').textContent = info[0];
       $('#shop-title').textContent = info[1];
       $('#shop-sub').textContent = info[2];
+      const job = isCooking && cookJob && cookJob.station === 'cooking' ? cookJob : null;
+      const busy = Boolean(job) || (isCooking && cookPending);
+      const jobRecipe = job ? list.find((r) => r.id === job.recipe) : null;
+      const jobNow = Date.now();
+      const jobTime = job ? job.time || COOK_TIME_MS : COOK_TIME_MS;
+      const jobPct = job ? Math.max(0, Math.min(1, 1 - Math.max(0, job.nextAt - jobNow) / jobTime)) : 0;
+      const status =
+        job && jobRecipe
+          ? `<div class="cook-job"><div class="cook-job-head"><span>🔥 Cooking ${itemInfo[jobRecipe.out]?.[1] || jobRecipe.name}…</span><b id="cook-count">${job.total - job.remaining} / ${job.total}</b></div><div class="cook-bar"><div id="cook-fill" style="width:${(jobPct * 100).toFixed(1)}%"></div></div><div class="cook-timer" id="cook-timer">Next one in ${(Math.max(0, job.nextAt - jobNow) / 1000).toFixed(1)}s</div></div>`
+          : isCooking && cookPending
+            ? '<div class="cook-job"><div class="cook-job-head"><span>🔥 Starting cooking…</span></div></div>'
+            : '';
       const rows = list
         .map((r) => {
           const need = Object.entries(r.need)
@@ -1089,11 +1225,24 @@
             (r.weapon && state.weapons.includes(r.weapon)) || (r.armor && state.armors.includes(r.armor));
           const can = !owned && Object.entries(r.need).every(([it, n]) => (state.inv[it] || 0) >= n);
           const gain = r.out ? `+1 ${itemInfo[r.out][1]}` : r.name;
-          return `<div class="shop"><span>${r.icon} ${r.name}<small>${need} · ${gain} · +${r.xp} ${skillNames[r.skill]} XP${owned ? ' · Owned' : ''}</small></span><button data-craft="${station}:${r.id}" ${can ? '' : 'disabled'}>${owned ? 'Owned' : 'Make'}</button></div>`;
+          const max = maxCraftable(r);
+          let action;
+          if (isCooking) {
+            const label = job && job.recipe === r.id ? 'Cooking…' : busy ? 'Busy' : 'Make';
+            action = `<div class="cook-controls"><input class="cook-qty" type="number" min="1" max="${Math.max(1, max)}" step="1" value="1" inputmode="numeric" data-cookqty="${r.id}" aria-label="Amount of ${r.name} to cook" ${busy || max < 1 ? 'disabled' : ''}><button data-craft="${station}:${r.id}" ${can && !busy ? '' : 'disabled'}>${label}</button></div>`;
+          } else {
+            action = `<button data-craft="${station}:${r.id}" ${can ? '' : 'disabled'}>${owned ? 'Owned' : 'Make'}</button>`;
+          }
+          return `<div class="shop"><span>${r.icon} ${r.name}<small>${need} · ${gain} · +${r.xp} ${skillNames[r.skill]} XP${owned ? ' · Owned' : ''}</small></span>${action}</div>`;
         })
         .join('');
-      $('#shop-body').innerHTML =
-        `<div class="section-label">RECIPES</div>${rows}<div class="divider"></div><p class="subtext">Your bars: 🧱 ${state.inv.iron_bar || 0} iron · ⚙️ ${state.inv.steel_bar || 0} steel · 🥈 ${state.inv.silver_bar || 0} silver. Sell bars and cooked fish at the Sell shop.</p>`;
+      const ingots = ['bronze_bar', 'iron_bar', 'steel_bar', 'silver_bar']
+        .map((id) => `${itemInfo[id][0]} ${state.inv[id] || 0} ${itemInfo[id][1].toLowerCase()}`)
+        .join(' · ');
+      const footer = isCooking
+        ? `<p class="subtext">You have 🍽️ ${state.inv.cooked_fish || 0} cooked fish and 🥘 ${state.inv.cooked_trout || 0} cooked trout. Cooking keeps going if you close this window. Sell cooked food at the Sell shop.</p>`
+        : `<p class="subtext">Your ingots: ${ingots}. ${station === 'furnace' ? 'Smelt ore into ingots here, then forge gear at the anvil.' : 'Smelt ore into ingots at the furnace, then forge gear here.'} Sell extra ingots at the Sell shop.</p>`;
+      $('#shop-body').innerHTML = `<div class="section-label">RECIPES</div>${status}${rows}<div class="divider"></div>${footer}`;
       return;
     }
     if (interiorType === 'tools') {
@@ -1113,27 +1262,21 @@
           .join('');
       };
       $('#shop-body').innerHTML =
-        `<div class="section-label">AXES · WOODCUTTING</div>${toolRows('axe')}<div class="divider"></div><div class="section-label">PICKAXES · MINING</div>${toolRows('pickaxe')}<div class="divider"></div><p class="subtext">You start with a worn axe and a worn pickaxe. Each tree and rock needs a set amount of work, and every swing adds your tool's power. Better tools mean fewer swings and faster XP.</p>`;
-    } else if (interiorType === 'armor') {
-      $('#shop-eyebrow').textContent = 'INSIDE THE ARMOR SHOP';
-      $('#shop-title').textContent = 'Steel & Shield';
-      $('#shop-sub').textContent = 'Armor and swords for every adventurer. Buying gear equips it right away.';
-      const armors = Object.entries(ARMORS)
-        .filter(([id]) => id !== 'cloth')
-        .map(([id, a]) => {
-          const owned = state.armors.includes(id);
-          return `<div class="shop"><span>${a.icon} ${a.name}<small>${a.desc}${owned ? ' · Owned' : ''}</small></span><button data-buyarmor="${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${a.price}`}</button></div>`;
-        })
-        .join('');
-      const weapons = ['bronze', 'iron']
-        .map((id) => {
-          const w = weaponInfo[id],
-            owned = state.weapons.includes(id);
-          return `<div class="shop"><span>${w.icon} ${w.name}<small>+${w.bonus} damage${owned ? ' · Owned' : ''}</small></span><button data-buyweapon="${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${w.price}`}</button></div>`;
+        `<div class="section-label">AXES · WOODCUTTING</div>${toolRows('axe')}<div class="divider"></div><div class="section-label">PICKAXES · MINING</div>${toolRows('pickaxe')}<div class="divider"></div><p class="subtext">You start with a worn axe and a worn pickaxe. Each tree and rock needs a set amount of work, and every swing adds your tool's power. Better tools mean fewer swings and faster XP. Fishing rods are sold at the fishing shop beside the pond.</p>`;
+    } else if (interiorType === 'fishing') {
+      $('#shop-eyebrow').textContent = 'INSIDE THE FISHING SHOP';
+      $('#shop-title').textContent = 'Reed & River Tackle';
+      $('#shop-sub').textContent =
+        'Rods for the pond and the deep pool. A sturdy rod is needed to fish the deep pool, where silver trout bite. Buying a rod equips it right away.';
+      const rodRows = Object.entries(RODS)
+        .filter(([id]) => id !== 'training')
+        .map(([id, t]) => {
+          const owned = state.rods.includes(id);
+          return `<div class="shop"><span>${t.icon} ${t.name}<small>Power ${t.power} · ${t.desc}${owned ? ' · Owned' : ''}</small></span><button data-buytool="rod:${id}" ${owned ? 'disabled' : ''}>${owned ? 'Owned' : `Buy · ◈ ${t.price}`}</button></div>`;
         })
         .join('');
       $('#shop-body').innerHTML =
-        `<div class="section-label">ARMOR</div>${armors}<div class="divider"></div><div class="section-label">SWORDS</div>${weapons}`;
+        `<div class="section-label">FISHING RODS</div>${rodRows}<div class="divider"></div><p class="subtext">Your rod: ${(RODS[state.rod] || RODS.training).icon} ${(RODS[state.rod] || RODS.training).name} (power ${(RODS[state.rod] || RODS.training).power}). Every catch takes several casts now. Better rods do more work per cast. The deep pool lies south-east of the village and holds silver trout, worth more coins and XP than fresh fish.</p>`;
     } else if (interiorType === 'food') {
       $('#shop-eyebrow').textContent = 'INSIDE THE FOOD SHOP';
       $('#shop-title').textContent = 'Hearth & Harvest';
@@ -1800,6 +1943,7 @@
         else if (b.type === 'armor') EmberArt.armorShop(ctx, bx, by);
         else if (b.type === 'food') EmberArt.foodShop(ctx, bx, by);
         else if (b.type === 'tools') EmberArt.toolShop(ctx, bx, by);
+        else if (b.type === 'fishing') EmberArt.fishingShop(ctx, bx, by);
         else EmberArt.sellShop(ctx, bx, by);
       }
     if (state.area === AREA_OVERWORLD) {
@@ -1857,6 +2001,7 @@
         if (o.cool > worldNow) EmberArt.depletedOre(ctx, x, y, o.type, now);
         else EmberArt.oreRock(ctx, x, y, o.type);
       } else if (o.type === 'fish') EmberArt.fish(ctx, x, y, now);
+      else if (o.type === 'deepfish') EmberArt.deepFish(ctx, x, y, now);
       else if (o.type === 'furnace') EmberArt.furnace(ctx, x, y, now);
       else if (o.type === 'anvil') EmberArt.anvil(ctx, x, y);
       else if (o.type === 'cooking') EmberArt.cookingRange(ctx, x, y, now);
@@ -2053,17 +2198,20 @@
       ctx.strokeRect(x + 2, y + 2, T - 4, T - 4);
       const label = isObject(hover)
         ? hover.cool > worldNow
-          ? `${hover.type === 'tree' ? 'Tree' : hover.type === 'fish' ? 'Fishing spot' : MINE_ORES.includes(hover.type) ? hover.type[0].toUpperCase() + hover.type.slice(1) : 'Ore'} ${hover.type === 'fish' ? 'is available again' : 'regrows'} in ${Math.ceil((hover.cool - worldNow) / 1000)}s`
+          ? `${hover.type === 'tree' ? 'Tree' : hover.type === 'fish' ? 'Fishing spot' : hover.type === 'deepfish' ? 'Deep pool' : MINE_ORES.includes(hover.type) ? hover.type[0].toUpperCase() + hover.type.slice(1) : 'Ore'} ${hover.type === 'fish' || hover.type === 'deepfish' ? 'is available again' : 'regrows'} in ${Math.ceil((hover.cool - worldNow) / 1000)}s`
           : {
               tree: 'Chop oak',
               rock: 'Mine iron',
+              copper: 'Mine copper',
+              tin: 'Mine tin',
               coal: 'Mine coal',
               silver: 'Mine silver',
               gold: 'Mine gold',
               gem: 'Mine gem',
               fish: 'Fish',
+              deepfish: 'Fish deep pool',
               furnace: 'Smelt at furnace',
-              anvil: 'Forge at anvil',
+              anvil: 'Use forge',
               cooking: 'Cook fish',
               trader: 'Trade',
               barber: 'Visit barber',
@@ -2207,8 +2355,10 @@
                   ? ['#ffd65a', '#fff2b5', '#e5ad3c']
                   : e.kind === 'gem'
                     ? ['#7be9e0', '#e39bf0', '#9ee8ff']
-                    : e.kind === 'heal'
-                      ? ['#9ce7c0', '#d8f7db', '#6fc29e']
+                    : e.kind === 'deepfish'
+                      ? ['#9de6ff', '#e8f6ff', '#7fb0c4']
+                      : e.kind === 'heal'
+                        ? ['#9ce7c0', '#d8f7db', '#6fc29e']
                       : e.kind === 'reward'
                         ? ['#f6df8b', '#fff1b9', '#d5a95d']
                         : ['#e0c584', '#b6cfca', '#8bada9'];
@@ -2333,17 +2483,18 @@
     else addChat('You', text, 'self');
   });
   function frame() {
-    if (authLocked) {
-      render(Date.now());
-      requestAnimationFrame(frame);
-      return;
-    }
-    if (document.querySelector('#barber-dialog[open],#shop-dialog[open]')) {
-      render(Date.now());
-      requestAnimationFrame(frame);
-      return;
-    }
     const now = Date.now();
+    if (authLocked) {
+      render(now);
+      requestAnimationFrame(frame);
+      return;
+    }
+    updateCooking(now);
+    if (document.querySelector('#barber-dialog[open],#shop-dialog[open]')) {
+      render(now);
+      requestAnimationFrame(frame);
+      return;
+    }
     previousFrame = now;
     updateVisual(now);
     updateGather(now);
@@ -2569,14 +2720,18 @@
   shopBody.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.buyarmor) buyShopArmor(b.dataset.buyarmor);
-    else if (b.dataset.buyweapon) buyShopWeapon(b.dataset.buyweapon);
-    else if (b.dataset.buytool) buyShopTool(b.dataset.buytool);
+    if (b.dataset.buytool) buyShopTool(b.dataset.buytool);
     else if (b.dataset.buyfood) buyFood(b.dataset.buyfood);
     else if (b.dataset.sellitem) sellResource(b.dataset.sellitem);
     else if (b.dataset.craft) {
       const [station, id] = b.dataset.craft.split(':');
-      craftRecipe(station, id);
+      let count = 1;
+      if (station === 'cooking') {
+        const input = shopBody.querySelector(`[data-cookqty="${id}"]`);
+        count = Math.floor(Number(input?.value));
+        if (!(count >= 1)) count = 1;
+      }
+      craftRecipe(station, id, count);
     } else if (b.dataset.eat) useProvision(b.dataset.eat);
     else return;
     renderInterior();
@@ -2599,6 +2754,7 @@
     },
     onWorld: applyWorldSnapshot,
     onProgress: applyServerProgress,
+    onCook: applyServerCook,
     onMana: applyServerMana,
     onNode: applyNodeUpdate,
     onEnemy: applyEnemyUpdate,
@@ -2610,7 +2766,9 @@
       if (d) showBark(d, m.text, m.by === EmberWorld.selfId);
     },
     onReject: (m) => {
+      cookPending = false;
       toast(m.message || 'That action is not available.');
+      if (shopDialog.open && interiorType === 'cooking') renderInterior();
       target = null;
     },
     onSessionEnd: (m) => sessionEnded(m.message),

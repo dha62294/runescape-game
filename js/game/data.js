@@ -15,6 +15,7 @@ window.EmberGameData = (() => {
     ARMORS,
     AXES,
     PICKAXES,
+    RODS,
     AREA_OVERWORLD,
     AREA_MINE,
     CAVE_ENTRY,
@@ -24,50 +25,62 @@ window.EmberGameData = (() => {
     areaTileAllowed,
   } = EmberWorldState;
 
-  const MINE_ORES = ['coal', 'silver', 'gold', 'gem'];
+  const MINE_ORES = ['copper', 'tin', 'coal', 'silver', 'gold', 'gem'];
   // ── Game content tables ──────────────────────────────────────────────────────
   const itemInfo = {
     wood: ['🪵', 'Oak log'],
     ore: ['🪨', 'Iron ore'],
+    copper: ['🟠', 'Copper ore'],
+    tin: ['⚪', 'Tin ore'],
     coal: ['⚫', 'Coal'],
     silver: ['⚪', 'Silver ore'],
     gold: ['🟡', 'Gold ore'],
     gem: ['💎', 'Gem'],
     fish: ['🐟', 'Fresh fish'],
+    trout: ['🐠', 'Silver trout'],
     potion: ['🧪', 'Health potion'],
     bread: ['🍞', 'Bread'],
     cheese: ['🧀', 'Cheese'],
     stew: ['🍲', 'Hearty stew'],
-    iron_bar: ['🧱', 'Iron bar'],
-    steel_bar: ['⚙️', 'Steel bar'],
-    silver_bar: ['🥈', 'Silver bar'],
+    bronze_bar: ['🥉', 'Bronze ingot'],
+    iron_bar: ['🧱', 'Iron ingot'],
+    steel_bar: ['⚙️', 'Steel ingot'],
+    silver_bar: ['🥈', 'Silver ingot'],
     cooked_fish: ['🍽️', 'Cooked fish'],
+    cooked_trout: ['🥘', 'Cooked trout'],
   };
   const foodInfo = {
     bread: { heal: 15, price: 8 },
     cheese: { heal: 25, price: 14 },
     stew: { heal: 45, price: 30 },
     cooked_fish: { heal: 20, price: 0 },
+    cooked_trout: { heal: 35, price: 0 },
   };
   const sellPrices = {
     wood: 7,
     ore: 12,
+    copper: 10,
+    tin: 10,
     coal: 18,
     silver: 28,
     gold: 45,
     gem: 70,
     fish: 9,
+    trout: 24,
+    bronze_bar: 24,
     iron_bar: 32,
     steel_bar: 48,
     silver_bar: 38,
     cooked_fish: 16,
+    cooked_trout: 38,
   };
   const BUILDINGS = [
     { type: 'sell', name: 'Sell shop', x: 3, y: 10 },
-    { type: 'armor', name: 'Armor shop', x: 7, y: 10 },
+    { type: 'armor', name: 'Forge', x: 7, y: 10 },
     { type: 'barber', name: 'Barber shop', x: 12, y: 10 },
     { type: 'food', name: 'Food shop', x: 16, y: 10 },
     { type: 'tools', name: 'Tool shop', x: 20, y: 10 },
+    { type: 'fishing', name: 'Fishing shop', x: 11, y: 19 },
   ];
   const buildingAtTile = (x, y) => BUILDINGS.find((b) => x >= b.x && x <= b.x + 1 && y >= b.y && y <= b.y + 1);
   const buildingFronts = (b) => [
@@ -96,9 +109,10 @@ window.EmberGameData = (() => {
     magic: '✨',
   };
   const weaponInfo = {
-    training: { name: 'Training sword', icon: '🗡️', bonus: 0, price: 0 },
-    bronze: { name: 'Bronze sword', icon: '⚔️', bonus: 5, price: 45 },
-    iron: { name: 'Iron sword', icon: '⚔️', bonus: 10, price: 95 },
+    training: { name: 'Training sword', icon: '🗡️', bonus: 0 },
+    bronze: { name: 'Bronze sword', icon: '⚔️', bonus: 5 },
+    iron: { name: 'Iron sword', icon: '⚔️', bonus: 10 },
+    steel: { name: 'Steel sword', icon: '⚔️', bonus: 16 },
   };
   const quests = [
     { id: 'wood', icon: '🪵', title: 'The Lumberjack', desc: 'Gather 5 oak logs from the grove.', need: 5, reward: 30 },
@@ -142,19 +156,24 @@ window.EmberGameData = (() => {
     inv: {
       wood: 0,
       ore: 0,
+      copper: 0,
+      tin: 0,
       coal: 0,
       silver: 0,
       gold: 0,
       gem: 0,
       fish: 0,
+      trout: 0,
       potion: 2,
       bread: 1,
       cheese: 0,
       stew: 0,
+      bronze_bar: 0,
       iron_bar: 0,
       steel_bar: 0,
       silver_bar: 0,
       cooked_fish: 0,
+      cooked_trout: 0,
     },
     xp: { woodcutting: 0, mining: 0, fishing: 0, smithing: 0, cooking: 0, combat: 0, health: 0, magic: 0 },
     progress: { wood: 0, ore: 0, slime: 0, goblin: 0, silver: 0, magic: 0, gold: 0 },
@@ -167,6 +186,8 @@ window.EmberGameData = (() => {
     axe: 'training',
     pickaxes: ['training'],
     pickaxe: 'training',
+    rods: ['training'],
+    rod: 'training',
     armors: ['cloth'],
     armor: 'cloth',
     hairStyle: 'short',
@@ -190,6 +211,8 @@ window.EmberGameData = (() => {
       axe: AXES[s.axe] ? s.axe : 'training',
       pickaxes: Array.isArray(s.pickaxes) ? [...new Set(['training', ...s.pickaxes.filter((id) => PICKAXES[id])])] : ['training'],
       pickaxe: PICKAXES[s.pickaxe] ? s.pickaxe : 'training',
+      rods: Array.isArray(s.rods) ? [...new Set(['training', ...s.rods.filter((id) => RODS[id])])] : ['training'],
+      rod: RODS[s.rod] ? s.rod : 'training',
       armors: Array.isArray(s.armors) ? [...new Set(['cloth', ...s.armors.filter((id) => ARMORS[id])])] : ['cloth'],
       armor: ARMORS[s.armor] ? s.armor : 'cloth',
       hairStyle: HAIR_STYLES[s.hairStyle] ? s.hairStyle : 'short',
@@ -202,6 +225,7 @@ window.EmberGameData = (() => {
     if (!next.armors.includes(next.armor)) next.armors.push(next.armor);
     if (!next.axes.includes(next.axe)) next.axes.push(next.axe);
     if (!next.pickaxes.includes(next.pickaxe)) next.pickaxes.push(next.pickaxe);
+    if (!next.rods.includes(next.rod)) next.rods.push(next.rod);
     if (next.armed && SPELLS[next.spell]?.heal) next.armed = false;
     const maxHp = maxHealthFor(next.xp.health),
       maxMp = maxManaFor(next.xp.magic);

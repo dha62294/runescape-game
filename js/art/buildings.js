@@ -222,6 +222,16 @@
       c.arc(ex - 4, ey + 4, 1.8, 0, 7);
       c.arc(ex + 4, ey + 4, 1.8, 0, 7);
       c.stroke();
+    } else if (cfg.emblem === 'fish') {
+      c.fillStyle = '#b9dfe8';
+      c.beginPath();
+      c.ellipse(ex, ey, 4.6, 2.7, 0, 0, Math.PI * 2);
+      c.fill();
+      paint(c, [[ex - 4, ey], [ex - 7.5, ey - 3.2], [ex - 7.5, ey + 3.2]], '#8cc4d4');
+      c.fillStyle = '#173a4a';
+      c.beginPath();
+      c.arc(ex + 2.2, ey - 0.4, 1, 0, Math.PI * 2);
+      c.fill();
     } else if (cfg.emblem === 'tools') {
       c.strokeStyle = '#e8d9b0';
       c.lineWidth = 1.4;
@@ -339,7 +349,7 @@
     doorDark: '#32444d',
     doorLight: '#6b818c',
     glassGlow: '#d8b56c',
-    sign: 'ARMOR',
+    sign: 'FORGE',
     signBg: '#2b3944',
     signTrim: '#c9b07a',
     signText: '#f2e0b4',
@@ -414,6 +424,29 @@
     emblem: 'tools',
   };
 
+  const FISHING = {
+    style: 'plaster',
+    wall: '#d6d2bd',
+    wallShade: '#b0ab95',
+    wallLight: '#ece8d4',
+    timber: '#33474f',
+    timberLight: '#536a73',
+    plinth: '#72766f',
+    plinthShade: '#555952',
+    roof: '#3d6373',
+    roofDark: '#213b46',
+    roofLight: '#6a95a6',
+    door: '#3f6a78',
+    doorDark: '#2c4b56',
+    doorLight: '#5f8a98',
+    glassGlow: '#d8b56c',
+    sign: 'FISHING',
+    signBg: '#213c47',
+    signTrim: '#c9b07a',
+    signText: '#f2e0b4',
+    emblem: 'fish',
+  };
+
   // Unused by the map today; kept for the shared trader building look.
   function house(c, x, y) {
     build(c, x, y, { ...SELL, sign: 'TRADING POST', signBg: '#31473b' });
@@ -433,6 +466,9 @@
   function toolShop(c, x, y) {
     build(c, x, y, TOOLS);
   }
+  function fishingShop(c, x, y) {
+    build(c, x, y, FISHING);
+  }
 
-  Object.assign(Art, { house, barberShop, armorShop, foodShop, sellShop, toolShop });
+  Object.assign(Art, { house, barberShop, armorShop, foodShop, sellShop, toolShop, fishingShop });
 })(window.EmberArt = window.EmberArt || {}, window.EmberArtCore);

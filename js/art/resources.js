@@ -161,6 +161,8 @@
     block(c, x + 20, y + 37, 4, 2, `rgba(214,190,132,${glint})`, null);
   }
   const ORE_LOOK = {
+    copper: { base: '#7d6658', light: '#b79a84', mid: '#977b67', dark: '#514036', ore: '#c8743c', oreHi: '#f2a86b', glow: null },
+    tin: { base: '#6c757b', light: '#aeb8bd', mid: '#8c969b', dark: '#464e52', ore: '#d7dee2', oreHi: '#f7fbfc', glow: null },
     coal: { base: '#5b6368', light: '#8f999e', mid: '#737d82', dark: '#3c4347', ore: '#1c2023', oreHi: '#3e474c', glow: null },
     silver: { base: '#687780', light: '#a9b6ba', mid: '#839296', dark: '#465359', ore: '#c9d3d5', oreHi: '#f4fbfb', glow: null },
     gold: { base: '#776a4b', light: '#b3a073', mid: '#95845d', dark: '#514731', ore: '#e0af35', oreHi: '#ffe27a', glow: null },
@@ -250,6 +252,33 @@
     // Droplets.
     block(c, x + 12, fy + 10, 2, 2, '#bfe4ea', null);
     block(c, x + 35, fy + 8, 2, 2, '#bfe4ea', null);
+  }
+
+  // Deep-pool fishing spot: bigger silver trout leaping from darker water.
+  function deepFish(c, x, y, now) {
+    const bob = Math.round(Math.sin(now / 500 + x) * 2);
+    c.strokeStyle = '#7fb6d4';
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.ellipse(x + 24, y + 34, 17, 7, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = '#c7edf5';
+    c.lineWidth = 1.3;
+    c.beginPath();
+    c.ellipse(x + 24, y + 34, 10 + bob, 4, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.fillStyle = '#143b52';
+    c.fillRect(x + 13, y + 32, 22, 4);
+    // Big leaping silver trout.
+    const fy = y + 16 + bob;
+    shape(c, [[x + 12, fy + 6], [x + 20, fy - 4], [x + 34, fy - 2], [x + 33, fy + 7], [x + 19, fy + 9]], '#a9c9d8', '#1b3342', 1.3);
+    shape(c, [[x + 12, fy + 6], [x + 6, fy], [x + 9, fy + 10]], '#6f9cb2', '#1b3342', 1.3);
+    block(c, x + 25, fy - 5, 8, 2, '#eef7fb', null);
+    block(c, x + 28, fy + 1, 2, 2, '#12242e', null);
+    block(c, x + 17, fy + 4, 11, 2, '#dbe8e3', null);
+    block(c, x + 22, fy - 1, 3, 2, '#7fb0c4', null);
+    block(c, x + 9, fy + 11, 2, 2, '#c7edf5', null);
+    block(c, x + 36, fy + 8, 2, 2, '#d9f4fa', null);
   }
 
   // ── Village stations ─────────────────────────────────────────────────────────
@@ -361,5 +390,5 @@
     }
   }
 
-  Object.assign(Art, { tree, stump, rock, depletedRock, oreRock, depletedOre, fish, furnace, anvil, cookingRange });
+  Object.assign(Art, { tree, stump, rock, depletedRock, oreRock, depletedOre, fish, deepFish, furnace, anvil, cookingRange });
 })(window.EmberArt = window.EmberArt || {}, window.EmberArtCore);

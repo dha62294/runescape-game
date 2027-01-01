@@ -5,7 +5,8 @@
  */
 (function (Art, Core) {
   'use strict';
-  const { T, W, H, MINE_X, rand, road, pond, mountain, mineWall } = Core;
+  const { T, W, H, MINE_X, rand, road, pond, deepPool, mountain, mineWall } = Core;
+  const isWater = (x, y) => pond(x, y) || deepPool(x, y);
   const terrain = document.createElement('canvas');
   terrain.width = W * T;
   terrain.height = H * T;
@@ -125,7 +126,7 @@
   }
 
   function water(px, py, x, y, r, d) {
-    g.fillStyle = r > 0.5 ? '#2c6c93' : '#31759d';
+    g.fillStyle = deepPool(x, y) ? (r > 0.5 ? '#1f5578' : '#246189') : r > 0.5 ? '#2c6c93' : '#31759d';
     g.fillRect(px, py, T + 1, T + 1);
     g.fillStyle = '#245b7c';
     g.fillRect(px + 4, py + 10, 16, 3);
@@ -146,7 +147,7 @@
       [0, -1],
       [0, 1],
     ])
-      if (!pond(x + dx, y + dy)) {
+      if (!isWater(x + dx, y + dy)) {
         g.fillStyle = '#b9a877';
         if (dx) g.fillRect(dx < 0 ? px : px + T - 6, py, 6, T + 1);
         if (dy) g.fillRect(px, dy < 0 ? py : py + T - 6, T + 1, 6);
@@ -264,7 +265,7 @@
     if (x >= MINE_X) {
       if (mineWall(x, y)) mineWallTile(px, py, x, y, r, d);
       else mineFloor(px, py, x, y, r, d);
-    } else if (pond(x, y)) {
+    } else if (isWater(x, y)) {
       water(px, py, x, y, r, d);
     } else if (road(x, y)) {
       roadTile(px, py, x, y, r, d);
@@ -275,17 +276,17 @@
   }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) tile(x, y);
 
-  // Reeds along the pond shore, drawn as flat stalks.
-  for (let y = 16; y < 27; y++)
-    for (let x = 0; x < 12; x++)
-      if (pond(x, y)) {
+  // Reeds along each water shore, drawn as flat stalks.
+  for (let y = 14; y < H; y++)
+    for (let x = 0; x < MINE_X; x++)
+      if (isWater(x, y)) {
         for (const [dx, dy] of [
           [1, 0],
           [-1, 0],
           [0, 1],
           [0, -1],
         ])
-          if (!pond(x + dx, y + dy) && rand(x * 3 + dx, y * 5 + dy) > 0.55) {
+          if (!isWater(x + dx, y + dy) && rand(x * 3 + dx, y * 5 + dy) > 0.55) {
             const px = x * T + 24 + dx * 19,
               py = y * T + 24 + dy * 19;
             g.fillStyle = '#3e6b3f';
@@ -299,10 +300,10 @@
 
   function ground(c, cam, w, h, now) {
     c.drawImage(terrain, cam.x, cam.y, w, h, 0, 0, w, h);
-    // Small flat shimmer dashes on the pond.
-    for (let y = 16; y < 27; y++)
-      for (let x = 1; x < 12; x++)
-        if (pond(x, y)) {
+    // Small flat shimmer dashes on the ponds.
+    for (let y = 14; y < H; y++)
+      for (let x = 0; x < MINE_X; x++)
+        if (isWater(x, y)) {
           const sx = x * T - cam.x,
             sy = y * T - cam.y;
           if (sx < -T || sx > w || sy < -T || sy > h) continue;
